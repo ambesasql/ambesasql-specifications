@@ -40,7 +40,7 @@ dotnet test
 
 ## Publishing
 
-Each push to the main branch runs the tests and publishes `site/` in Azure Static Web Apps (`.github/workflows/publish.yml`). The repository needs the secret `AZURE_STATIC_WEB_APPS_API_TOKEN`, the deployment token of the Static Web App.
+Each push to the main branch runs the tests and publishes `site/` in Azure Static Web Apps (`.github/workflows/publish.yml`). The repository needs the secret `AZURE_STATIC_WEB_APPS_API_TOKEN_ICY_CLIFF_0A9371410`, the deployment token of the Static Web App.
 
 ## License and permission to implement
 
