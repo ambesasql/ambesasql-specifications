@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light">
+<link rel="icon" type="image/svg+xml" href="/img/icon.svg">
+<link rel="stylesheet" href="/lib/bulma/bulma-no-dark-mode.min.css">
+<link rel="stylesheet" href="/css/site.css">
+<title>AmbesaSQL® wire protocol specification</title>
+<meta name="description" content="How a client talks to AmbesaSQL® Server over TCP and TLS: the frame, the messages, SCRAM sign-in, scripts, rows in blocks, cancellation and errors.">
+<link rel="canonical" href="https://specifications.ambesasql.com/protocol">
+<link rel="alternate" hreflang="en" href="https://specifications.ambesasql.com/protocol">
+<link rel="alternate" hreflang="es" href="https://specifications.ambesasql.com/es/protocol">
+<link rel="alternate" hreflang="x-default" href="https://specifications.ambesasql.com/protocol">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="AmbesaSQL">
+<meta property="og:title" content="AmbesaSQL® wire protocol specification">
+<meta property="og:description" content="How a client talks to AmbesaSQL® Server over TCP and TLS: the frame, the messages, SCRAM sign-in, scripts, rows in blocks, cancellation and errors.">
+<meta property="og:url" content="https://specifications.ambesasql.com/protocol">
+<meta property="og:image" content="https://specifications.ambesasql.com/img/ambesasql-social.png">
+</head>
+<body>
+<header class="site-header"><nav class="site-container site-header-bar" aria-label="Main navigation">
+<a class="site-brand" href="/"><img src="/img/AmbesaSQL-logo.svg" width="174" height="32" alt="AmbesaSQL"></a>
+<div class="site-header-links"><a href="/to/docs">Docs ↗</a><a href="/to/ambesasql">ambesasql.com ↗</a>
+<div class="site-language-selector" role="group" aria-label="Language"><a class="site-language-link is-active" href="/protocol" hreflang="en" lang="en">EN</a><a class="site-language-link" href="/es/protocol" hreflang="es" lang="es">ES</a></div></div>
+</nav></header>
+<main class="site-main"><div class="site-container documentation-layout">
+<aside class="documentation-sidebar" aria-label="Specifications">
+<details class="documentation-sidebar-collapsible"><summary>Specifications</summary>
+<ul class="documentation-navigation-list"><li><a href="/">All specifications</a></li><li><a class="is-active" href="/protocol" aria-current="page">Wire protocol</a></li><li><a href="/password">PASSWORD type</a></li></ul></details>
+<nav class="documentation-sidebar-fixed surface-card" aria-label="Specifications"><p class="documentation-navigation-title">Specifications</p>
+<ul class="documentation-navigation-list"><li><a href="/">All specifications</a></li><li><a class="is-active" href="/protocol" aria-current="page">Wire protocol</a></li><li><a href="/password">PASSWORD type</a></li></ul></nav>
+</aside>
+<article class="documentation-article">
+<nav class="documentation-breadcrumb" aria-label="Breadcrumb"><ol><li><a href="/">Specifications</a></li><li aria-current="page">Wire protocol</li></ol></nav>
+<h1 class="headline-large documentation-title">The AmbesaSQL® wire protocol</h1>
+<details class="documentation-outline-collapsible"><summary>On this page</summary>
+<ul class="documentation-outline-list"><li><a href="/protocol#permission">License and permission to implement</a></li><li><a href="/protocol#introduction">1. Introduction</a></li><li><a href="/protocol#conventions">2. Conventions</a></li><li><a href="/protocol#connection">3. Connection</a></li><li><a href="/protocol#frame">4. Frame</a></li><li><a href="/protocol#turn-token">5. Turn token</a></li><li><a href="/protocol#messages">6. Messages</a></li><li><a href="/protocol#sign-in">7. Signing in</a></li><li><a href="/protocol#execute">8. Running a script</a></li><li><a href="/protocol#parameters">9. Parameters</a></li><li><a href="/protocol#flow-control">10. Rows and flow control</a></li><li><a href="/protocol#large-objects">11. Large objects</a></li><li><a href="/protocol#cancellation">12. Cancellation</a></li><li><a href="/protocol#notifications">13. Notifications</a></li><li><a href="/protocol#health-check">14. Health check</a></li><li><a href="/protocol#subscriptions">15. Subscriptions between servers</a></li><li><a href="/protocol#errors">16. Errors</a></li><li><a href="/protocol#versions">17. Versions and extensions</a></li><li><a href="/protocol#security">18. Security considerations</a></li><li><a href="/protocol#iana">19. IANA considerations</a></li><li><a href="/protocol#references">20. References</a></li></ul></details>
+<div class="content documentation-content">
+<div class="specification">
+<p>The protocol with which a client talks to AmbesaSQL® Server over the network: the connection, the frame, the messages, signing in, running SQL scripts, rows in blocks, large objects, cancellation, notifications, subscriptions between servers and errors. It is written for whoever implements a client, a driver or a compatible server in any language, and it needs nothing else: a client written only from this document can talk to AmbesaSQL® Server.</p>
+
+<div class="documentation-table-wrapper specification-facts" tabindex="0"><table class="documentation-table"><tbody>
+<tr><th scope="row">Version</th><td>1</td></tr>
+<tr><th scope="row">Date</th><td>2026-11-08</td></tr>
+<tr><th scope="row">Status</th><td>Current</td></tr>
+<tr><th scope="row">Editor</th><td>Sergi Ortiz Gómez, info@ambesasql.com</td></tr>
+<tr><th scope="row">Language</th><td>English. A Spanish translation exists; if they differ, this English version prevails.</td></tr>
+<tr><th scope="row">License</th><td><a href="/protocol#permission">The text under CC BY-ND 4.0, and a free permission to implement it</a></td></tr>
+<tr class="specification-download"><th scope="row">PDF</th><td><a href="/pdf/ambesasql-protocol-1-en.pdf" download>Download version 1 (PDF)</a></td></tr>
+</tbody></table></div>
+
+<h2 id="permission">License and permission to implement</h2>
+<p>© 2026 Sergi Ortiz Gómez. The text of this specification is licensed under the <a href="https://creativecommons.org/licenses/by-nd/4.0/">Creative Commons Attribution-NoDerivatives 4.0 International license</a> (CC BY-ND 4.0): you may copy and share it, in any medium and format, naming its author and without changing it.</p>
+<p>Independently of that license, Sergi Ortiz Gómez gives everyone a free, worldwide, non-exclusive and irrevocable permission to implement this specification, entirely or in part, in clients, servers, drivers, tools and libraries, open source or commercial, and to distribute and sell those implementations, without paying anything and without asking.</p>
+<p>The permission does not cover the AmbesaSQL® trademark: an implementation may say that it speaks the AmbesaSQL® wire protocol, but it may not use the name as its own nor suggest that it is made or endorsed by AmbesaSQL®. The specification is given as it is, without any warranty.</p>
+
+<h2 id="introduction">1. Introduction</h2>
+<p>AmbesaSQL® is a relational SQL database engine. AmbesaSQL® Server makes it available to remote clients over TCP. Each TCP connection is one session of one user, with its current database, its open transaction and its <code>LISTEN</code> subscriptions.</p>
+<ul>
+<li><strong>Transport</strong>: TCP only, unicast.</li>
+<li><strong>Security</strong>: TLS 1.2 or 1.3 from the first byte, with the ALPN identifier <code>ambesasql</code>. There is no cleartext mode and no upgrade to TLS.</li>
+<li><strong>Authentication</strong>: SCRAM-SHA-256 with mandatory <code>tls-server-end-point</code> channel binding. The password never travels.</li>
+<li><strong>Model</strong>: one request at a time per connection. Only cancellation, ping and notifications cross a running request.</li>
+<li><strong>Encoding</strong>: a 12-byte binary frame header, JSON bodies, and raw bytes for large objects.</li>
+<li><strong>Results</strong>: the rows of a statement flow in blocks of up to 100 with a window of 2 blocks, so that neither side holds a whole result.</li>
+</ul>
+
+<h2 id="conventions">2. Conventions</h2>
+<ul>
+<li>The key words <strong>MUST</strong>, <strong>MUST NOT</strong>, <strong>SHOULD</strong>, <strong>SHOULD NOT</strong> and <strong>MAY</strong> are to be read as described in <a href="https://www.rfc-editor.org/rfc/rfc2119">RFC 2119</a> and <a href="https://www.rfc-editor.org/rfc/rfc8174">RFC 8174</a> when, and only when, they appear in bold capitals.</li>
+<li>All integers in the frame are unsigned and in network byte order (big-endian).</li>
+<li>JSON bodies are UTF-8 without a byte order mark, with camelCase keys. Every field a message lists is present, with <code>null</code> where the message allows it. A body that is not valid JSON, is <code>null</code>, lacks a field, has a field of another type, or has a field the message does not list is a protocol violation (SQLSTATE <code>08P01</code>), with one exception: a client <strong>MUST</strong> ignore the fields of <code>STATEMENT</code> that it does not know (<a href="/protocol#versions">section 17</a>).</li>
+<li>Errors are identified by their SQLSTATE, as in the SQL standard and PostgreSQL. Messages are informative, in English, and <strong>MUST NOT</strong> be parsed.</li>
+<li>In the examples, <code>C:</code> is the client and <code>S:</code> the server. Text between <code>&lt;</code> and <code>&gt;</code> stands for a value.</li>
+</ul>
+
+<h2 id="connection">3. Connection</h2>
+<ol>
+<li>The client opens a TCP connection to the server and starts TLS at once, offering the ALPN identifier <code>ambesasql</code> (<a href="https://www.rfc-editor.org/rfc/rfc7301">RFC 7301</a>). A server <strong>MUST</strong> abort the TLS handshake when the client does not offer it.</li>
+<li>The client sends <code>HELLO</code>; the server answers <code>AUTH_CHALLENGE</code>; the client sends <code>AUTH_PROOF</code>; the server answers <code>WELCOME</code> (<a href="/protocol#sign-in">section 7</a>). From then on, the connection is a session.</li>
+<li>The client sends requests one at a time and reads their answers.</li>
+<li>The client sends <code>GOODBYE</code> or closes the connection. In both cases the server ends the session, which rolls back its open transaction.</li>
+</ol>
+<ul>
+<li><strong>Port</strong>: the default port is <code>7151</code>, assigned by IANA to the service name <code>ambesasql</code>. A server can listen on any port.</li>
+<li><strong>Certificate</strong>: the server presents an X.509 certificate, which may be self-signed. A client <strong>SHOULD</strong> verify it, or compare its fingerprint with one it trusts. Even when it does not, channel binding (<a href="/protocol#sign-in">section 7</a>) stops a man in the middle that presents another certificate from signing in.</li>
+<li><strong>Time to sign in</strong>: the whole exchange from the TCP connection to <code>WELCOME</code> must end within a time the server sets, 10 seconds by default; otherwise the server closes.</li>
+<li><strong>Idle connections</strong>: the server enables TCP keepalive. A connection without any frame from the client for the idle time the server sets (3 hours by default, counted while no request is running and while the server waits for a <code>MORE</code>) receives <code>FAILURE</code> <code>57P05</code> and is closed. A client may send <code>PING</code> at any time to keep it.</li>
+</ul>
+
+<h2 id="frame">4. Frame</h2>
+<p>Every message travels in one or more frames. A frame is a 12-byte header followed by its body:</p>
+<div class="documentation-table-wrapper" tabindex="0">
+<table class="documentation-table">
+<thead><tr><th>Bytes</th><th>Field</th><th>Content</th></tr></thead>
+<tbody>
+<tr><td>0</td><td>Type</td><td>The message (<a href="/protocol#messages">section 6</a>)</td></tr>
+<tr><td>1</td><td>Flags</td><td>Bit 0, <code>CONTINUES</code>: the message continues in the next frame. The other bits are 0</td></tr>
+<tr><td>2</td><td>Turn token</td><td><a href="/protocol#turn-token">Section 5</a></td></tr>
+<tr><td>3</td><td>Reserved</td><td>0</td></tr>
+<tr><td>4-7</td><td>Request id</td><td><code>uint32</code>. Chosen by the client for each new request, strictly increasing in the connection and starting at 1. Id 0 belongs to the connection: <code>HELLO</code>, <code>AUTH_CHALLENGE</code>, <code>AUTH_PROOF</code>, <code>WELCOME</code>, <code>PING</code>, <code>PONG</code>, <code>NOTIFICATION</code>, <code>GOODBYE</code>, <code>STATUS</code>, <code>SERVER_STATUS</code>, <code>EVENT</code> and <code>EVENT_ACK</code>. The other messages carry the id of their request</td></tr>
+<tr><td>8-11</td><td>Length</td><td><code>uint32</code>, the bytes of the body, from 0 to 1,048,576 (1 MiB)</td></tr>
+</tbody>
+</table>
+</div>
+<ul>
+<li><strong>A message in several frames</strong>: a message whose body is larger than 1 MiB is split into consecutive frames of the same type and id. All of them but the last carry <code>CONTINUES</code>, and the body of the message is the concatenation of their bodies. The frames of a message are never interleaved with those of another.</li>
+<li><strong>Size of a whole message</strong>: until <code>WELCOME</code>, 16 KiB in both directions. After it, a message to the server is limited by a server setting (16 MiB by default, from 64 KiB to 1 GiB), and a message to the client to 1 GiB. A receiver checks the limit with the header of each frame, before reading its body; a message that would pass it is <code>08P01</code>.</li>
+<li><strong>Large objects</strong>: <code>BLOB_DATA</code> frames are not joined into one message, so no message limit applies to them, and a large object can be larger than the request limit.</li>
+<li>A reserved byte or flag bit that is not 0, a length above 1 MiB or an unknown type is <code>08P01</code>.</li>
+</ul>
+
+<h2 id="turn-token">5. Turn token</h2>
+<p>A one-byte value that detects a client that loses its synchronisation with the server: one that sends before reading the answer, or that repeats a request. It is not a security measure, which TLS already gives.</p>
+<ul>
+<li><code>HELLO</code>, <code>AUTH_PROOF</code> and <code>STATUS</code> carry 0.</li>
+<li>Each final answer of the server carries a new random token from 1 to 255, different from the previous one: <code>WELCOME</code>, <code>DONE</code>, <code>EVENT</code> and a <code>FAILURE</code> that does not close the connection.</li>
+<li>The other messages of the server carry 0, and the client does not change its token when it reads them: <code>AUTH_CHALLENGE</code>, <code>STATEMENT</code>, <code>ROWS</code>, <code>STATEMENT_END</code>, <code>BLOB_DATA</code>, <code>NOTIFICATION</code>, <code>PONG</code>, <code>SERVER_STATUS</code> and a <code>FAILURE</code> that closes the connection.</li>
+<li>Every frame of the client carries the last token it received. A new request (<code>EXECUTE</code>, <code>BLOB_READ</code>, <code>BLOB_WRITE</code>, <code>RESET</code>) <strong>MUST</strong> carry the current token. <code>MORE</code>, <code>CANCEL</code>, <code>CLOSE</code> and <code>PING</code> are also accepted with the previous one, because they can cross the <code>DONE</code> that changed it; when they refer to a request that has ended, the server ignores them.</li>
+<li>Any other token is <code>FAILURE</code> <code>08P01</code>, and the server closes the connection.</li>
+</ul>
+
+<h2 id="messages">6. Messages</h2>
+<h3 id="client-messages">6.1. From the client to the server</h3>
+<div class="documentation-table-wrapper" tabindex="0">
+<table class="documentation-table">
+<thead><tr><th>Type</th><th>Message</th><th>Id</th><th>Body</th></tr></thead>
+<tbody>
+<tr><td><code>0x01</code></td><td><code>HELLO</code></td><td>0</td><td><code>{"protocols", "client", "database", "user", "scram"}</code>, and optionally <code>"adminEntry"</code>, <code>"readOnly"</code> or <code>"subscription"</code> (<a href="/protocol#sign-in">section 7</a>)</td></tr>
+<tr><td><code>0x02</code></td><td><code>EXECUTE</code></td><td>New</td><td><code>{"sql", "parameters"}</code>: a SQL script and its typed parameters, or <code>null</code>, and optionally <code>"expects"</code> and <code>"caller"</code> (<a href="/protocol#execute">section 8</a>)</td></tr>
+<tr><td><code>0x03</code></td><td><code>MORE</code></td><td>Of the request</td><td>Empty: one more block of rows may be sent (<a href="/protocol#flow-control">section 10</a>)</td></tr>
+<tr><td><code>0x04</code></td><td><code>CANCEL</code></td><td>Of the request</td><td>Empty: cancel that request (<a href="/protocol#cancellation">section 12</a>)</td></tr>
+<tr><td><code>0x05</code></td><td><code>PING</code></td><td>0</td><td>Empty; the server answers <code>PONG</code></td></tr>
+<tr><td><code>0x06</code></td><td><code>BLOB_READ</code></td><td>New</td><td><code>{"table", "key", "column"}</code> (<a href="/protocol#large-objects">section 11</a>)</td></tr>
+<tr><td><code>0x07</code></td><td><code>BLOB_WRITE</code></td><td>New</td><td>As <code>BLOB_READ</code>, followed by the <code>BLOB_DATA</code> frames of the value</td></tr>
+<tr><td><code>0x08</code></td><td><code>BLOB_DATA</code></td><td>Of the <code>BLOB_WRITE</code></td><td>Raw bytes of the value</td></tr>
+<tr><td><code>0x09</code></td><td><code>GOODBYE</code></td><td>0</td><td>Empty; in a subscription it may carry <code>{"forget": true}</code> (<a href="/protocol#subscriptions">section 15</a>)</td></tr>
+<tr><td><code>0x0A</code></td><td><code>AUTH_PROOF</code></td><td>0</td><td><code>{"scram"}</code>: the final message of the SCRAM client</td></tr>
+<tr><td><code>0x0B</code></td><td><code>STATUS</code></td><td>0</td><td>Empty; sent instead of <code>HELLO</code> (<a href="/protocol#health-check">section 14</a>)</td></tr>
+<tr><td><code>0x0C</code></td><td><code>EVENT_ACK</code></td><td>0</td><td><code>{"seq", "accepted"}</code>: in a subscription, the answer to an <code>EVENT</code></td></tr>
+<tr><td><code>0x0D</code></td><td><code>CLOSE</code></td><td>Of the request</td><td>Empty: stop reading the rows of that request (<a href="/protocol#closing">section 12.1</a>)</td></tr>
+<tr><td><code>0x0E</code></td><td><code>RESET</code></td><td>New</td><td>Empty: leave the session as just opened (<a href="/protocol#session-state">section 8.1</a>)</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="server-messages">6.2. From the server to the client</h3>
+<div class="documentation-table-wrapper" tabindex="0">
+<table class="documentation-table">
+<thead><tr><th>Type</th><th>Message</th><th>Id</th><th>Body</th></tr></thead>
+<tbody>
+<tr><td><code>0x81</code></td><td><code>WELCOME</code></td><td>0</td><td><code>{"protocol", "server", "edition", "scram"}</code>: the chosen version, the version of the server, the edition of its license and the final message of the SCRAM server, and optionally <code>"readOnly"</code>, which confirms the read-only session (<a href="/protocol#read-only">section 7.3</a>)</td></tr>
+<tr><td><code>0x82</code></td><td><code>STATEMENT</code></td><td>Of the request</td><td><code>{"position", "statement", "kind", "outputNames", "columns", "resultSet"}</code>: a statement of the script, with the naming policy of the keys of its rows and their columns</td></tr>
+<tr><td><code>0x83</code></td><td><code>ROWS</code></td><td>Of the request</td><td>A JSON array of up to 100 rows</td></tr>
+<tr><td><code>0x84</code></td><td><code>STATEMENT_END</code></td><td>Of the request</td><td>The result of the statement</td></tr>
+<tr><td><code>0x85</code></td><td><code>DONE</code></td><td>Of the request</td><td><code>{"cancelled", "blobIsNull", "error", "sessionState"}</code>: the request has ended</td></tr>
+<tr><td><code>0x86</code></td><td><code>FAILURE</code></td><td>Of the request, or 0</td><td><code>{"sqlState", "message"}</code>: an error that belongs to no statement (<a href="/protocol#errors">section 16</a>)</td></tr>
+<tr><td><code>0x87</code></td><td><code>NOTIFICATION</code></td><td>0</td><td><code>{"database", "channel", "payload", "processId", "event"}</code> (<a href="/protocol#notifications">section 13</a>)</td></tr>
+<tr><td><code>0x88</code></td><td><code>PONG</code></td><td>0</td><td>Empty</td></tr>
+<tr><td><code>0x89</code></td><td><code>BLOB_DATA</code></td><td>Of the <code>BLOB_READ</code></td><td>Raw bytes of the value</td></tr>
+<tr><td><code>0x8A</code></td><td><code>AUTH_CHALLENGE</code></td><td>0</td><td><code>{"scram"}</code>: the first message of the SCRAM server</td></tr>
+<tr><td><code>0x8B</code></td><td><code>SERVER_STATUS</code></td><td>0</td><td><code>{"accepting", "sqlState"}</code>: the answer to <code>STATUS</code></td></tr>
+<tr><td><code>0x8C</code></td><td><code>EVENT</code></td><td>0</td><td><code>{"seq", "eventId", "eventName", "hops", "payload", "skipped"}</code>: in a subscription, an event</td></tr>
+</tbody>
+</table>
+</div>
+<p>Any other type is <code>FAILURE</code> <code>08P01</code>.</p>
+
+<h2 id="sign-in">7. Signing in</h2>
+<pre class="documentation-code" tabindex="0"><code>C: HELLO          {"protocols": [1], "client": "MyClient/1.0", "database": "Shop", "user": "ana", "scram": "p=tls-server-end-point,,n=,r=&lt;client nonce&gt;"}
+S: AUTH_CHALLENGE {"scram": "r=&lt;client nonce&gt;&lt;server nonce&gt;,s=&lt;salt&gt;,i=600000"}
+C: AUTH_PROOF     {"scram": "c=&lt;channel binding&gt;,r=&lt;client nonce&gt;&lt;server nonce&gt;,p=&lt;client proof&gt;"}
+S: WELCOME        {"protocol": 1, "server": "1.0.0", "edition": "Marea", "scram": "v=&lt;server signature&gt;"}</code></pre>
+<h3 id="hello">7.1. HELLO</h3>
+<ul>
+<li><code>protocols</code>: the versions of the protocol the client speaks. <code>WELCOME.protocol</code> is the highest one both sides speak; without any in common, the server answers <code>FAILURE</code> <code>0A000</code> and closes.</li>
+<li><code>client</code>: the name and version of the client, informative.</li>
+<li><code>database</code>: the database the session starts in. Only the server administrator, <code>dominus</code>, may send <code>null</code>; any other user without a database is <code>28000</code>.</li>
+<li><code>user</code>: the user that signs in. A <code>HELLO</code> carries <code>user</code> or <code>subscription</code> (<a href="/protocol#subscriptions">section 15</a>), never both nor neither; otherwise it is <code>08P01</code>.</li>
+<li><code>adminEntry</code>, optional, <code>false</code> when absent: <code>true</code> asks for the emergency entry of the administrator on the same port. It is admitted even when every connection is taken, only for <code>dominus</code>, without a database (<code>42501</code> with one), only from the machine of the server (<code>28000</code> from another) and only for administration statements (list sessions, end a session, cancel a statement, close a database). A second administration entry takes the place of the first, which receives <code>57P01</code>.</li>
+<li><code>readOnly</code>, optional, <code>false</code> when absent: <code>true</code> asks for a read-only session (<a href="/protocol#read-only">section 7.3</a>). A value that is not a boolean is <code>08P01</code>, and so is <code>readOnly</code> set to <code>true</code> with <code>adminEntry</code> or with <code>subscription</code>.</li>
+<li><code>scram</code>: the first message of the SCRAM client.</li>
+</ul>
+<h3 id="scram">7.2. SCRAM-SHA-256</h3>
+<ul>
+<li>SCRAM-SHA-256 as in <a href="https://www.rfc-editor.org/rfc/rfc5802">RFC 5802</a> and <a href="https://www.rfc-editor.org/rfc/rfc7677">RFC 7677</a>. The SCRAM messages travel exactly as those RFCs write them, in the <code>scram</code> field of each body, so that standard libraries and test vectors apply. Only the attributes <code>r</code>, <code>s</code>, <code>i</code>, <code>c</code>, <code>p</code> and <code>v</code> are used, without extensions.</li>
+<li><strong>The user</strong> travels in <code>HELLO.user</code>, not in the <code>n=</code> attribute, which is empty.</li>
+<li><strong>Channel binding</strong> <code>tls-server-end-point</code> (<a href="https://www.rfc-editor.org/rfc/rfc5929">RFC 5929</a>) is mandatory: the GS2 header is <code>p=tls-server-end-point,,</code>, and <code>c=</code> carries, in base64, that header followed by the hash of the server certificate the client received: SHA-256, or the hash of the certificate signature algorithm when it is SHA-384 or SHA-512. Any other header is <code>08P01</code>.</li>
+<li><strong>Nonces</strong>: the client nonce is made of printable characters without a comma. The server appends 18 random bytes in base64.</li>
+<li><strong>The password</strong> is normalised with Unicode NFKC before the key is derived, on the client and when it is stored.</li>
+<li><strong>Iterations</strong>: a client <strong>MUST</strong> accept only 4,096 to 10,000,000 iterations, and close with <code>28000</code> otherwise. Fewer would let a man in the middle guess passwords quickly; more would keep the client busy. AmbesaSQL® Server uses 600,000.</li>
+<li><strong>The server signature</strong>: the client <strong>MUST</strong> check <code>v=</code> in <code>WELCOME</code>, and close with <code>28000</code> when it does not match: that server does not have the keys of that user.</li>
+<li><strong>The server stores</strong> only StoredKey, ServerKey, the salt and the iteration count. What it stores is not enough to sign in.</li>
+<li><strong>Unknown users and databases</strong>: a user or a database that does not exist receives a challenge with a fake salt, always the same for that user and that database, and its proof fails with the same <code>28P01</code> as a wrong password. Signing in does not reveal which users or databases exist.</li>
+<li><strong>Failed attempts</strong> (informative): AmbesaSQL® Server counts them per address (an IPv6 address by its /64) and per user. After 3 consecutive failures, each attempt waits its turn before its proof is checked: 1 second, doubling up to 60. A success, or 15 minutes without failures, forgets them. Attempts from the machine of the server do not wait for the user, so that nobody can lock the administrator out locally.</li>
+</ul>
+<h3 id="read-only">7.3. The read-only session</h3>
+<ul>
+<li><strong>With <code>"readOnly": true</code> in <code>HELLO</code></strong>, the server opens the session already read-only, for any user, also <code>dominus</code>. Every statement that writes outside the session (data, schema, databases, backups, system settings, sequences, notifications, users, roles and permissions) is <code>25006</code>, and nothing that comes through the connection unlocks the session, not even <code>SET SESSION CHARACTERISTICS AS TRANSACTION READ WRITE</code>. The view <code>INFORMATION_SCHEMA.SESSIONS</code> says <code>READ_ONLY = 'YES'</code>.</li>
+<li><strong><code>WELCOME</code> confirms it</strong> with <code>"readOnly": true</code>; without the field, or with <code>false</code>, the session writes. A client that asked for read only <strong>MUST</strong> close with <code>08P01</code> when <code>WELCOME</code> does not confirm it: a server that did not understand the field would give it a session that writes.</li>
+<li><strong>A <code>RESET</code></strong> (<a href="/protocol#session-state">section 8.1</a>) opens the new session read-only too.</li>
+</ul>
+
+<h2 id="execute">8. Running a script</h2>
+<pre class="documentation-code" tabindex="0"><code>C: EXECUTE id=7       {"sql": "SELECT * FROM Customers; DELETE FROM Carts WHERE Id = @id", "parameters": {"id": {"type": "NUMBER", "value": "3"}}}
+S: STATEMENT id=7     {"position": 1, "statement": "SELECT * FROM Customers", "kind": "Select", "outputNames": "CAMEL_CASE",
+                       "columns": [{"name": "id", "type": "NUMBER:0", "nullable": false}, {"name": "name", "type": "TEXT", "nullable": false}, ...]}
+S: ROWS id=7          [ ...100 rows... ]
+S: ROWS id=7          [ ...100 rows... ]          (window of 2 blocks full: the server waits)
+C: MORE id=7
+S: ROWS id=7          [ ...37 rows... ]
+S: STATEMENT_END id=7 {"position": 1, "kind": "Select", "succeeded": true, "message": "237 rows selected", "affectedRows": 237, "insertedIds": [], "outputNames": "CAMEL_CASE", "error": null, "conditions": []}
+S: STATEMENT id=7     {"position": 2, "statement": "DELETE FROM Carts WHERE Id = @id", "kind": "Delete", "outputNames": null, "columns": null}
+S: STATEMENT_END id=7 {"position": 2, "kind": "Delete", "succeeded": true, "message": "1 row deleted", "affectedRows": 1, "insertedIds": [], "outputNames": null, "error": null, "conditions": []}
+S: DONE id=7          {"cancelled": false, "blobIsNull": null, "error": null, "sessionState": false}</code></pre>
+<ul>
+<li><strong><code>EXECUTE</code></strong> carries a script of one or more SQL statements and its parameters (<a href="/protocol#parameters">section 9</a>). The server runs the statements in order, and the next one does not start until the rows of the previous one have been sent.</li>
+<li><strong>One statement only</strong>: <code>EXECUTE</code> may carry <code>"expects"</code>, <code>"oneStatement"</code> (the text must be exactly one statement) or <code>"rows"</code> (exactly one statement that gives rows), and <code>"caller"</code>, the name of the method of the program that asks for it, for the message. Both may be missing or <code>null</code>; without <code>expects</code>, the text is a script. When the text does not comply, the server runs nothing and answers <code>42601</code> in position 1, with its <code>STATEMENT</code> and its <code>STATEMENT_END</code>: the statement, if there is one, or the whole text with <code>kind</code> <code>Unrecognized</code>. With <code>caller</code>, the message names it (<code>QueryAsync runs exactly one statement, and the text has 2; run a script with ExecuteAsync.</code>); without it, it names <code>expects</code>. An unknown <code>expects</code>, a <code>caller</code> that is not 1 to 64 ASCII letters and digits starting with a letter, or a <code>caller</code> without <code>expects</code> is <code>08P01</code>.</li>
+<li><strong><code>STATEMENT</code></strong> opens each statement: its <code>position</code> in the script from 1, its text without comments, its <code>kind</code> (<code>Select</code>, <code>Insert</code>, <code>Update</code>, <code>Delete</code>, <code>Merge</code>, <code>CreateTable</code>, <code>UseDatabase</code>, <code>Call</code>...), and <code>outputNames</code>, the naming policy of the keys of its rows, the same as its <code>STATEMENT_END</code>, or <code>null</code> for a statement without rows, and <code>columns</code>, the columns of its rows (<a href="/protocol#columns">section 8.2</a>), and <code>resultSet</code>, 0 for the result of a statement. A <code>CALL</code> of a procedure declared with <code>DYNAMIC RESULT SETS</code> first sends, in its own position, one <code>STATEMENT</code> with <code>kind</code> <code>Select</code> and <code>resultSet</code> from 1 for each list of rows the procedure returns, each one with its <code>ROWS</code> and its <code>STATEMENT_END</code>, and then its own <code>STATEMENT</code>, with <code>resultSet</code> 0; the lists only arrive if the <code>CALL</code> ends well. A <code>STATEMENT_END</code> belongs to the <code>STATEMENT</code> before it. New kinds appear with new statements of the engine, without a new version of the protocol, so a client <strong>MUST</strong> accept a kind it does not know.</li>
+<li><strong>When <code>STATEMENT</code> arrives</strong>: right before the first <code>ROWS</code> of its statement or, without rows, right before its <code>STATEMENT_END</code>, once the server knows how the keys of the rows are written. So a client can convert each row as soon as it arrives. A long statement without rows sends its <code>STATEMENT</code> when it ends.</li>
+<li><strong><code>ROWS</code></strong>: a statement that gives rows (a <code>SELECT</code>, a <code>RETURNING</code>, a <code>CALL</code> or an <code>EXPLAIN</code> with a result) always has at least one <code>ROWS</code>, with <code>[]</code> when there are none, so that a client can tell "no rows" from "gives no rows". Other statements, and those that fail before giving any row, have none. Each row is a JSON object with one key per column, written with the naming policy of <code>outputNames</code>. A <code>ROWS</code> larger than 1 MiB travels in several frames.</li>
+<li><strong><code>STATEMENT_END</code></strong> closes each statement, with the fields of the table below.</li>
+<li><strong>An error in a statement</strong> is reported in its <code>STATEMENT_END</code>, and the script continues with the next statement. An error of the whole script (an unclosed comment, the same parameter twice) arrives in one position, with its <code>STATEMENT</code> and its <code>STATEMENT_END</code>. An empty script gives only <code>DONE</code>.</li>
+<li><strong>A statement that fails after some of its blocks</strong> (because the schema changed while it was read, or because it was cancelled) reports its error after those blocks. The client <strong>SHOULD</strong> discard them.</li>
+<li><strong>Transactions</strong> belong to the session: a <code>BEGIN</code> in one request stays open in the next, until its <code>COMMIT</code> or <code>ROLLBACK</code>.</li>
+<li><strong><code>DONE</code></strong> ends the request, with <code>cancelled</code>, <code>sessionState</code> (<a href="/protocol#session-state">section 8.1</a>) and, for an <code>EXECUTE</code>, <code>blobIsNull</code> and <code>error</code> as <code>null</code>.</li>
+</ul>
+<div class="documentation-table-wrapper" tabindex="0">
+<table class="documentation-table">
+<thead><tr><th>Field of <code>STATEMENT_END</code></th><th>Content</th></tr></thead>
+<tbody>
+<tr><td><code>position</code>, <code>kind</code></td><td>As in its <code>STATEMENT</code></td></tr>
+<tr><td><code>succeeded</code></td><td><code>true</code> or <code>false</code></td></tr>
+<tr><td><code>message</code></td><td>A summary in English, informative</td></tr>
+<tr><td><code>affectedRows</code></td><td>The rows read, written or deleted</td></tr>
+<tr><td><code>insertedIds</code></td><td>The primary keys of the rows inserted, as text: a simple key as its value, a composite key as a JSON object</td></tr>
+<tr><td><code>outputNames</code></td><td>The naming policy of the keys of the rows (<code>AS_DECLARED</code>, <code>CAMEL_CASE</code>, <code>SNAKE_CASE_LOWER</code>, <code>SNAKE_CASE_UPPER</code>, <code>KEBAB_CASE_LOWER</code>, <code>KEBAB_CASE_UPPER</code>), or <code>null</code> without rows</td></tr>
+<tr><td><code>error</code></td><td><code>null</code>, or <code>{"type", "sqlState", "severity", "message"}</code>: the name of the error (informative), its SQLSTATE, its severity (<code>DatabaseUnusable</code>, <code>InvalidStatement</code>, <code>RecordNotFound</code>, <code>ConstraintViolation</code>, <code>InvalidValue</code>) and its message</td></tr>
+<tr><td><code>conditions</code></td><td>The completion conditions of the statement, as in the SQL standard: <code>[]</code>, or a list of <code>{"sqlState", "message"}</code>, a warning (class <code>01</code>) or &quot;no data&quot; (<code>02000</code>, an <code>UPDATE</code>, <code>DELETE</code>, <code>MERGE</code> or <code>INSERT ... SELECT</code> that touched no row). The statement succeeded: a client shows them or passes them on, and never treats them as an error</td></tr>
+</tbody>
+</table>
+</div>
+
+<h3 id="session-state">8.1. The state of the session: <code>sessionState</code> and <code>RESET</code></h3>
+<p>A connection pool needs to know whether a session keeps something of whoever used it, and to be able to clear it.</p>
+<p><strong><code>sessionState</code></strong>, in every <code>DONE</code> (of an <code>EXECUTE</code>, a large object or a <code>RESET</code>, also a cancelled one), is <code>true</code> when, at the end of the request, the session has an open transaction (also one that failed and waits for its <code>ROLLBACK</code>), a current database other than the one of <code>HELLO</code>, the password of an encrypted database given with <code>USE ... PASSWORD</code>, a channel in <code>LISTEN</code> or a temporary table, and <code>false</code> otherwise. Going back to the database of <code>HELLO</code> with another <code>USE</code> leaves it <code>false</code>, unless for the rest. A later server may count more in it, such as session settings. A request without <code>DONE</code> (a <code>FAILURE</code> <code>XX000</code>, which does not close) leaves the client without knowing the state: it <strong>SHOULD</strong> take it as <code>true</code>.</p>
+<pre class="documentation-code" tabindex="0"><code>C: RESET id=12
+S: DONE id=12   {"cancelled": false, "blobIsNull": null, "error": null, "sessionState": false}</code></pre>
+<ul>
+<li><strong><code>RESET</code></strong> is a request (a new id, the current token, an empty body) with no other in course. The server closes the session, which rolls back its transaction, drops its temporary tables, leaves its <code>LISTEN</code> and forgets the passwords given, and opens another one for the same user with the database of <code>HELLO</code>, read-only when <code>HELLO</code> asked for it. Nothing passes from one to the other, and a notification that arrives between both is not delivered.</li>
+<li><strong>Before</strong>, the server checks that the user can still enter, as when signing in and without asking for the proof again: that it exists, that it keeps the permission to connect to the database and that the database exists. Otherwise it answers <code>FAILURE</code> <code>28000</code> and closes; while the server stops, <code>57P01</code>, also closing.</li>
+<li><strong>Its <code>DONE</code></strong> carries a new token, <code>cancelled</code> set to <code>false</code> and <code>sessionState</code> set to <code>false</code>. A <code>CANCEL</code> or a <code>CLOSE</code> of a <code>RESET</code> is ignored.</li>
+<li>On the administration entry, <code>RESET</code> is <code>08P01</code>.</li>
+</ul>
+
+<h3 id="columns">8.2. The columns of the rows: <code>columns</code></h3>
+<p>The <code>STATEMENT</code> of a statement that gives rows carries <code>columns</code>, one entry per key of its rows, in their order, also when it gives no row; any other statement, and one that fails before it starts, carries <code>null</code>. The engine knows them before it reads any row, and a server of this version always sends them. Each entry is <code>{"name", "type", "nullable"}</code>:</p>
+<ul>
+<li><strong><code>name</code></strong>: the key of the column in each row, written with the policy of <code>outputNames</code>.</li>
+<li><strong><code>type</code></strong>: its type, written as the catalog of the engine writes the type of a column (<code>DATA_TYPE</code> of <code>INFORMATION_SCHEMA.COLUMNS</code>), from the table below.</li>
+<li><strong><code>nullable</code></strong>: <code>false</code> only when the column is never <code>NULL</code> (a <code>NOT NULL</code> or key column read from its table, a count, a literal...); <code>true</code> otherwise, also when the engine cannot be sure.</li>
+</ul>
+<div class="documentation-table-wrapper" tabindex="0">
+<table class="documentation-table">
+<thead><tr><th><code>type</code></th><th>The values in the rows</th></tr></thead>
+<tbody>
+<tr><td><code>NUMBER:d</code>, <code>NUMBER</code></td><td>An exact decimal number as a JSON number, with up to <code>d</code> decimals; <code>NUMBER</code> when the decimals are not known before reading</td></tr>
+<tr><td><code>FLOAT</code></td><td>A binary floating-point number as a JSON number</td></tr>
+<tr><td><code>TEXT</code>, <code>PASSWORD:...</code></td><td>A string (of a password, its stored hash)</td></tr>
+<tr><td><code>CHARACTER:n</code></td><td>A string of fixed length, of a <code>CHAR(n)</code> column, padded with spaces to <code>n</code> characters</td></tr>
+<tr><td><code>BOOLEAN</code></td><td><code>true</code> or <code>false</code></td></tr>
+<tr><td><code>DATE</code>, <code>TIME</code>, <code>TIMESTAMP</code>, with their mask: <code>DATE:yyyy-MM-dd</code>, <code>DATE:dd/MM/yyyy</code>...</td><td>A string in ISO 8601: <code>"2025-06-13"</code>, <code>"14:30:00"</code>, <code>"2025-06-13T14:30:00+02:00"</code>, always with its offset. The mask only reads the input of the column; a column declared without one shows the ISO one</td></tr>
+<tr><td><code>GUID</code></td><td>A string: <code>"5f0c6b1e-8d1e-4a0b-9f6e-2b8d3c4a5e6f"</code></td></tr>
+<tr><td><code>BLOB</code></td><td>The bytes in base64</td></tr>
+<tr><td><code>INTERVAL</code></td><td>A string in ISO 8601: <code>"P30D"</code>, <code>"P1Y6M"</code>, <code>"PT2H30M"</code></td></tr>
+<tr><td><code>JSON</code></td><td>Any JSON value, as stored</td></tr>
+<tr><td><code>ITEM</code></td><td>The related record, as an object</td></tr>
+<tr><td><code>ARRAY</code></td><td>The related records, as an array of objects</td></tr>
+<tr><td><code>TEXT ARRAY</code>, <code>NUMBER:0 ARRAY</code>...</td><td>An array of values of the type before <code>ARRAY</code></td></tr>
+</tbody>
+</table>
+</div>
+<ul>
+<li><strong>What has no type before reading</strong>: a bare <code>NULL</code>, a <code>NULL</code> parameter and a path inside a <code>JSON</code> column (<code>Doc.field</code>) are <code>TEXT</code>. The value in the row is still the JSON value (a number, an object), and a client that reads the column as text <strong>SHOULD</strong> give its text: <code>"12.5"</code>, <code>"true"</code>, the JSON of an object.</li>
+<li><strong>Several branches</strong> (<code>CASE</code>, <code>COALESCE</code>, <code>GREATEST</code>, the columns of a <code>UNION</code>) give their common type: numbers with the most decimals, or <code>FLOAT</code> when one of them is; dates without a mask they do not share; <code>TEXT</code> for families that do not match.</li>
+<li><strong>The type describes the column, not each value</strong>: a <code>NUMBER:2</code> may arrive with fewer decimals.</li>
+<li><strong>With <code>JOIN</code></strong>, <code>SELECT *</code> gives one <code>JSON</code> column per table, with its row as an object.</li>
+<li>New types may appear with new versions of the engine, without a new version of the protocol: a client <strong>MUST</strong> accept a type it does not know, and read its values as JSON.</li>
+</ul>
+
+<h2 id="parameters">9. Parameters</h2>
+<p><code>parameters</code> is a JSON object with one key per parameter, its name with or without <code>@</code>, or <code>null</code>. Each value is <code>{"type", "value"}</code>, so that exact decimals, dates, identifiers and binary values are not lost in JSON:</p>
+<div class="documentation-table-wrapper" tabindex="0">
+<table class="documentation-table">
+<thead><tr><th><code>type</code></th><th><code>value</code></th></tr></thead>
+<tbody>
+<tr><td><code>TEXT</code></td><td>A string</td></tr>
+<tr><td><code>NUMBER</code></td><td>A string with an exact decimal number, with <code>.</code> as the decimal separator: <code>"12.50"</code></td></tr>
+<tr><td><code>DOUBLE</code></td><td>A string with a binary floating-point number that reads back the same: <code>"0.3333333333333333"</code>, <code>"NaN"</code>, <code>"Infinity"</code></td></tr>
+<tr><td><code>BOOLEAN</code></td><td><code>true</code> or <code>false</code></td></tr>
+<tr><td><code>DATE</code></td><td><code>"2025-06-13"</code></td></tr>
+<tr><td><code>TIME</code></td><td><code>"14:30:00.1234567"</code></td></tr>
+<tr><td><code>TIMESTAMP</code></td><td><code>"2025-06-13T14:30:00+02:00"</code> with its offset, or without it, and then it takes the time zone of the server</td></tr>
+<tr><td><code>INTERVAL</code></td><td>An interval of days and time in ISO 8601: <code>"P1DT2H3M4.5S"</code>, with <code>-</code> in front when it is negative. It is an <code>INTERVAL DAY TO SECOND</code></td></tr>
+<tr><td><code>GUID</code></td><td><code>"5f0c6b1e-8d1e-4a0b-9f6e-2b8d3c4a5e6f"</code></td></tr>
+<tr><td><code>BLOB</code></td><td>The bytes in base64</td></tr>
+<tr><td><code>NULL</code></td><td>No <code>value</code></td></tr>
+<tr><td><code>JSON</code></td><td>Any JSON value: an object, an array, or a text, a number or a boolean, which is a lone JSON value for a <code>JSON</code> column</td></tr>
+<tr><td><code>ARRAY</code></td><td>A JSON array of typed values, each one <code>{"type", "value"}</code></td></tr>
+<tr><td><code>OBJECT</code></td><td>A JSON object with a typed value per field, each one <code>{"type", "value"}</code>, so that a <code>BLOB</code> inside stays binary. It is the value of a relation or of a <code>JSON</code> column. With <code>"properties"</code> next to <code>value</code> (an object with the name in the program of each field: <code>{"signer-name": "SignerName"}</code>) it is an object of a class of the program, and a relation matches each field with the column of the same words (<code>SignerName</code> with <code>signer_name</code>); without it, the fields are the names of the columns</td></tr>
+<tr><td><code>UNSUPPORTED</code></td><td>The name of a type of the client the engine does not accept. The statement that uses it fails with <code>42804</code>, which names that type</td></tr>
+</tbody>
+</table>
+</div>
+<ul>
+<li>An unknown <code>type</code>, or a <code>value</code> that does not fit its type, is <code>08P01</code>: it is a fault of the client, not of the SQL.</li>
+<li>Two keys that differ only in case both arrive, and the engine answers <code>42P08</code> to the statement that uses them.</li>
+<li>When the parameters a program passes are not a set of named values (a string, a number, a list), a client may send, instead of <code>parameters</code>, <code>"parametersOfType"</code> with the name of their type, and the engine answers <code>42804</code>.</li>
+</ul>
+
+<h2 id="flow-control">10. Rows and flow control</h2>
+<ul>
+<li>The rows of a statement flow in <code>ROWS</code> blocks of up to 100 rows.</li>
+<li><strong>The window is 2 blocks</strong>: after each <code>STATEMENT</code>, the server may send 2 <code>ROWS</code> without confirmation, and each <code>MORE</code> allows one more. The client sends <code>MORE</code> each time it consumes a <code>ROWS</code>; extra <code>MORE</code> messages never open the window beyond 2.</li>
+<li>With the window full, the server does not read the next block, so it does not hold the read lock while it waits: a client that stops reading does not block writers. Inside a transaction, the transaction itself holds its locks from <code>BEGIN</code> to <code>COMMIT</code>.</li>
+<li>Each row carries the names of its columns as its keys; the columns, with their types, arrive once, in <code>STATEMENT</code> (<a href="/protocol#columns">section 8.2</a>).</li>
+</ul>
+
+<h2 id="large-objects">11. Large objects</h2>
+<p>A <code>BLOB</code> column can be read and written without carrying its value inside a row:</p>
+<pre class="documentation-code" tabindex="0"><code>C: BLOB_READ id=9  {"table": "Files", "key": {"type": "NUMBER", "value": "5"}, "column": "Content"}
+S: BLOB_DATA id=9  (1 MiB, CONTINUES)
+S: BLOB_DATA id=9  (the rest)
+S: DONE id=9       {"cancelled": false, "blobIsNull": false, "error": null, "sessionState": false}</code></pre>
+<ul>
+<li><code>key</code> is the primary key of the row, as a typed value (<a href="/protocol#parameters">section 9</a>).</li>
+<li><code>BLOB_READ</code>: the server sends the value in <code>BLOB_DATA</code> frames of up to 1 MiB, all of them but the last with <code>CONTINUES</code>, and ends with <code>DONE</code>, where <code>blobIsNull</code> is <code>true</code> or <code>false</code>. A <code>NULL</code> value has no <code>BLOB_DATA</code>.</li>
+<li><code>BLOB_WRITE</code>: the client sends the <code>BLOB_DATA</code> frames of the value, the last one without <code>CONTINUES</code> and possibly empty, and the server answers <code>DONE</code>.</li>
+<li>An error (the row does not exist, the value is too long...) is the <code>error</code> of <code>DONE</code>, with the form of the error of a statement.</li>
+</ul>
+
+<h2 id="cancellation">12. Cancellation</h2>
+<p><code>CANCEL</code> with the id of the running request stops its statement, which writes nothing and ends with <code>57014</code> in its <code>STATEMENT_END</code>. The remaining statements of the script do not run, and <code>DONE</code> arrives with <code>cancelled</code> set to <code>true</code>. It travels on the same connection, so no second connection or key is needed, and the connection keeps working.</p>
+<ul>
+<li>Inside a transaction, the cancellation rolls it back, like any error, and what follows is <code>25P02</code> until its <code>COMMIT</code> or <code>ROLLBACK</code>.</li>
+<li>A <code>CANCEL</code> of a request that has ended, or that arrives after its <code>DONE</code>, is ignored.</li>
+<li>The engine checks the cancellation between statements, between blocks, while it walks rows and while it waits for a lock. A <code>COMMIT</code> that has started is not cancelled.</li>
+<li><code>CANCEL</code> also stops a <code>BLOB_READ</code> or a <code>BLOB_WRITE</code>; a cancelled write leaves nothing, and the <code>error</code> of <code>DONE</code> is <code>57014</code>.</li>
+</ul>
+
+<h3 id="closing">12.1. Stopping reading: <code>CLOSE</code></h3>
+<p><code>CLOSE</code> with the id of a running <code>EXECUTE</code> with <code>"expects": "rows"</code> tells the server that the client wants no more rows, as when a program stops reading a result before its end:</p>
+<pre class="documentation-code" tabindex="0"><code>C: EXECUTE id=8   {"sql": "SELECT * FROM Orders", "parameters": null, "expects": "rows", "caller": null}
+S: STATEMENT id=8 {"position": 1, "statement": "SELECT * FROM Orders", "kind": "Select", "outputNames": "CAMEL_CASE", "columns": [...]}
+S: ROWS id=8      [ ...100 rows... ]
+S: ROWS id=8      [ ...100 rows... ]
+C: CLOSE id=8
+S: DONE id=8      {"cancelled": false, "blobIsNull": null, "error": null, "sessionState": false}</code></pre>
+<ul>
+<li>The server reads no more blocks and sends no more <code>ROWS</code> nor the <code>STATEMENT_END</code> of the statement, and ends with <code>DONE</code>, with <code>cancelled</code> set to <code>false</code>. The <code>ROWS</code> already on their way (those of the window) arrive before <code>DONE</code>, and the client discards them.</li>
+<li>The statement does not fail: an open transaction stays open, and what an <code>INSERT</code>, <code>UPDATE</code> or <code>DELETE</code> with <code>RETURNING</code> already wrote stays written.</li>
+<li>A <code>CLOSE</code> of a request that has ended, or that arrives after its <code>DONE</code>, is ignored. When the statement has already sent its <code>STATEMENT_END</code>, only <code>DONE</code> remains, and it arrives as usual. After a <code>CANCEL</code> of the same request, a <code>CLOSE</code> changes nothing.</li>
+<li>A <code>CLOSE</code> of a running request that is not an <code>EXECUTE</code> with <code>"expects": "rows"</code> (a script, <code>"oneStatement"</code>, a large object) is <code>08P01</code>.</li>
+</ul>
+
+<h2 id="notifications">13. Notifications</h2>
+<p>A session that has run <code>LISTEN</code> receives each notification as a <code>NOTIFICATION</code> as soon as it arrives, also while a request runs, between two of its messages:</p>
+<ul>
+<li><code>database</code> and <code>channel</code>: where it was sent.</li>
+<li><code>payload</code>: the text of <code>NOTIFY</code>, or the data of an event as JSON text.</li>
+<li><code>processId</code>: the session that sent it.</li>
+<li><code>event</code>: <code>true</code> when it is the data of an event, <code>false</code> for a <code>NOTIFY</code>.</li>
+</ul>
+<p>Receiving is not sending: a connection that only listens <strong>SHOULD</strong> send <code>PING</code> often enough to stay below the idle time of the server and of any load balancer in between (4 minutes in Azure, 350 seconds in AWS). The .NET client of AmbesaSQL® sends it every 60 seconds by default.</p>
+
+<h2 id="health-check">14. Health check</h2>
+<pre class="documentation-code" tabindex="0"><code>C: STATUS         (empty body)
+S: SERVER_STATUS  {"accepting": true, "sqlState": null}
+S: (closes)</code></pre>
+<ul>
+<li><code>STATUS</code> is sent instead of <code>HELLO</code>, as the first message after TLS, with id 0 and token 0. The server answers and closes, without signing anybody in and without opening any session or database.</li>
+<li><code>accepting</code> is <code>true</code> when the server would accept a <code>HELLO</code>, also when all its connections are taken, with <code>sqlState</code> <code>53300</code>, because it is alive. It is <code>false</code> while it stops (<code>57P03</code>), without its administrator created (<code>28000</code>) or while it waits for its license (<code>08004</code>): what the <code>FAILURE</code> of a <code>HELLO</code> would say before the challenge.</li>
+<li>A server that does not know <code>STATUS</code> answers <code>FAILURE</code> <code>08P01</code>, which a client takes as a refusal.</li>
+</ul>
+
+<h2 id="subscriptions">15. Subscriptions between servers</h2>
+<p>A database of one server can receive the events of a database of another. The receiving server (the destination) opens a connection of its own to the sending one (the origin), one per subscription, which only carries events. The destination is the client of this section.</p>
+<pre class="documentation-code" tabindex="0"><code>C: HELLO          {"protocols": [1], "client": "...", "database": "Shop", "scram": "p=tls-server-end-point,,n=,r=&lt;nonce&gt;",
+                   "subscription": {"server": "warehouse", "database": "Warehouse", "link": "Take", "event": "OrderPlaced", "edition": "Pleamar", "links": ["Take"]}}
+S: AUTH_CHALLENGE {"scram": "r=...,s=...,i=600000"}
+C: AUTH_PROOF     {"scram": "c=...,r=...,p=..."}
+S: WELCOME        {"protocol": 1, "server": "1.0.0", "edition": "Pleamar", "scram": "v=..."}          (turn token 17)
+S: EVENT          {"seq": 41, "eventId": "0193...", "eventName": "OrderPlaced", "hops": 1, "payload": "[{...}]", "skipped": 0}   (turn token 203)
+C: EVENT_ACK      {"seq": 41, "accepted": true}                                                 (turn token 203)
+S: EVENT          {"seq": 42, "eventId": null, "eventName": "OrderPlaced", "hops": 1, "payload": null, "skipped": 3}         (turn token 88)
+C: EVENT_ACK      {"seq": 42, "accepted": true}                                                 (turn token 88)</code></pre>
+<ul>
+<li><strong><code>HELLO</code></strong> carries <code>subscription</code> instead of <code>user</code>, and <code>database</code> is the database of the event in the origin. <code>subscription</code> has the name of the destination server, its database, the name of its link, the event it subscribes to, its edition, and every link of that database to the database of the <code>HELLO</code>, so that the origin forgets the subscriptions that no longer exist. A subscription without <code>database</code> or with <code>adminEntry</code> is <code>08P01</code>.</li>
+<li><strong>The keys of SCRAM</strong> are those of the password that the origin granted to that remote database for that event, and the destination signs in with the password of its link. A wrong password and a database without that permission are the same <code>28P01</code>.</li>
+<li><strong>Edition</strong>: events between servers need the AmbesaSQL® Pleamar edition at both ends. A destination that receives another edition in <code>WELCOME</code> closes with <code>0A000</code>.</li>
+<li><strong>Delivery</strong>: after <code>WELCOME</code>, the origin sends <code>EVENT</code> messages one at a time, in the order of its queue, and waits for the <code>EVENT_ACK</code> of each one before the next. Each <code>EVENT</code> brings a new turn token, and its <code>EVENT_ACK</code> carries that token and its <code>seq</code>; another token or <code>seq</code> is <code>08P01</code>. The destination sends only <code>EVENT_ACK</code>, <code>PING</code> and <code>GOODBYE</code>, all with id 0; any other message is <code>08P01</code>.</li>
+<li><strong>An event</strong> has its <code>eventId</code>, <code>eventName</code>, <code>hops</code> (the servers it has crossed) and <code>payload</code> (its data as JSON text), with <code>skipped</code> 0. <strong>A count of skipped events</strong> has <code>skipped</code> above 0 and <code>eventId</code> and <code>payload</code> as <code>null</code>: the origin did not queue that many events at that point, because the queues of that remote database were full, and the destination records it and acknowledges it as an event. Any other combination is <code>08P01</code>.</li>
+<li><strong>An <code>EVENT</code> without its <code>EVENT_ACK</code></strong> is sent again, unchanged, on the next connection. The destination recognises the repeated one by its <code>eventId</code> and acknowledges it without keeping it twice.</li>
+<li><strong><code>accepted</code> set to <code>false</code></strong>: the incoming queue of the link in the destination is full. The origin pauses the link, keeps the event first in its queue and sends it again later.</li>
+<li><strong>Ending</strong>: the origin closes with <code>FAILURE</code> <code>57P01</code> when another connection of the same link takes its place or when it stops, <code>42501</code> when the permission was revoked, <code>42704</code> when the event was dropped and <code>3D000</code> when its database was dropped. When the link is dropped in the destination, the destination opens one more connection with its subscription and, after <code>WELCOME</code>, sends <code>GOODBYE</code> with <code>{"forget": true}</code>, and the origin forgets the subscription and discards its queue. An empty <code>GOODBYE</code> only closes.</li>
+<li><strong>Limits</strong>: subscriptions do not count among the connections of users; the origin limits them on their own, and beyond that limit they receive <code>53300</code>. They do not expire for being idle.</li>
+</ul>
+
+<h2 id="errors">16. Errors</h2>
+<p>An error of a statement is the <code>error</code> of its <code>STATEMENT_END</code> (<a href="/protocol#execute">section 8</a>). <code>FAILURE</code> is an error that belongs to no statement: those that close the connection carry the turn token 0, and the server closes after sending them.</p>
+<div class="documentation-table-wrapper" tabindex="0">
+<table class="documentation-table">
+<thead><tr><th>Case</th><th>SQLSTATE</th><th>Closes</th></tr></thead>
+<tbody>
+<tr><td>A malformed frame or body, an unknown type, a wrong turn token, a request while another runs, an id that does not increase, a malformed parameter, a <code>HELLO</code> with both <code>user</code> and <code>subscription</code> or neither, a <code>readOnly</code> that is not a boolean or that comes with <code>adminEntry</code> or <code>subscription</code>, a <code>WELCOME</code> that does not confirm the read only asked for (the client closes), a <code>CLOSE</code> of a running request that is not an <code>EXECUTE</code> with <code>"expects": "rows"</code>, a <code>RESET</code> on the administration entry</td><td><code>08P01</code></td><td>Yes</td></tr>
+<tr><td>No version of the protocol in common; in a subscription, an origin that is not AmbesaSQL® Pleamar</td><td><code>0A000</code></td><td>Yes</td></tr>
+<tr><td>The server has no administrator yet; a user of a database without <code>database</code>; the administration entry from another machine; a server signature or an iteration count the client rejects; a <code>RESET</code> of a user that can no longer enter</td><td><code>28000</code></td><td>Yes</td></tr>
+<tr><td>The SCRAM proof does not match: a wrong password, a user or a database that does not exist</td><td><code>28P01</code></td><td>Yes</td></tr>
+<tr><td>The database of the administrator does not exist, after its proof</td><td><code>3D000</code></td><td>Yes</td></tr>
+<tr><td>The server waits for its license: any user but <code>dominus</code>, before the challenge</td><td><code>08004</code></td><td>Yes</td></tr>
+<tr><td>Too many connections, for the server or for the user</td><td><code>53300</code></td><td>Yes</td></tr>
+<tr><td>The administration entry with a database</td><td><code>42501</code></td><td>Yes</td></tr>
+<tr><td>The server is stopping: new connections</td><td><code>57P03</code></td><td>Yes</td></tr>
+<tr><td>The session was ended by the administrator or by the shutdown of the server, or another administration entry took its place</td><td><code>57P01</code></td><td>Yes</td></tr>
+<tr><td>No frame from the client for the idle time</td><td><code>57P05</code></td><td>Yes</td></tr>
+<tr><td>An internal error of the server</td><td><code>XX000</code></td><td>No</td></tr>
+</tbody>
+</table>
+</div>
+<p>Beyond its connection limit, a server lets at most 16 extra connections wait to receive <code>53300</code>, and closes the rest without TLS.</p>
+
+<h2 id="versions">17. Versions and extensions</h2>
+<ul>
+<li>This specification is version 1 of the protocol. <code>HELLO</code> lists the versions the client speaks and <code>WELCOME</code> says the chosen one (<a href="/protocol#hello">section 7.1</a>).</li>
+<li>A change that a client of version 1 would not understand is a new version, and the earlier specifications stay published while there are clients that use them.</li>
+<li><strong>The only extension point of version 1 is <code>STATEMENT</code></strong>: a later server may add fields to it besides <code>outputNames</code>, <code>columns</code> and <code>resultSet</code>, and a client of version 1 <strong>MUST</strong> ignore those it does not know. Any other body with a field of more is still <code>08P01</code>, in both directions.</li>
+<li>A new <code>kind</code> of statement or a new SQLSTATE is not a new version: a client <strong>MUST</strong> accept them.</li>
+</ul>
+
+<h2 id="security">18. Security considerations</h2>
+<ul>
+<li>All traffic goes inside TLS 1.2 or 1.3; there is no cleartext mode to downgrade to, and the ALPN identifier stops other protocols at the TLS handshake.</li>
+<li>The password never travels, not even inside TLS, and what the server stores is not enough to sign in. Channel binding ties the proof to the certificate the client saw, so a man in the middle cannot relay it.</li>
+<li>Signing in does not reveal whether a user or a database exists, and failed attempts are throttled.</li>
+<li>A receiver reads a frame header before its body and checks every size limit with it, so a peer cannot make it reserve more than 1 MiB for one frame, nor more than the message limits for one message. The time to sign in, the connection limits and the limit of waiting connections protect the server from slow and numerous connections.</li>
+<li>A server <strong>SHOULD</strong> listen only on <code>localhost</code> unless configured otherwise. AmbesaSQL® Server does so by default.</li>
+</ul>
+
+<h2 id="iana">19. IANA considerations</h2>
+<ul>
+<li><strong>Service name and port</strong>: <code>ambesasql</code>, port <code>7151</code>, TCP, assigned by IANA on 2026-11-19 in the <a href="https://www.iana.org/assignments/service-names-port-numbers/">Service Name and Transport Protocol Port Number Registry</a>.</li>
+<li><strong>TLS ALPN protocol identifier</strong>: <code>ambesasql</code> (the bytes <code>0x61 0x6D 0x62 0x65 0x73 0x61 0x73 0x71 0x6C</code>), registered by IANA on 2026-11-13 in the <a href="https://www.iana.org/assignments/tls-extensiontype-values/">TLS ALPN Protocol IDs registry</a>.</li>
+<li>Contact: Sergi Ortiz Gómez, info@ambesasql.com.</li>
+</ul>
+
+<h2 id="references">20. References</h2>
+<ul>
+<li><a href="https://www.rfc-editor.org/rfc/rfc2119">RFC 2119</a> and <a href="https://www.rfc-editor.org/rfc/rfc8174">RFC 8174</a>: key words for requirement levels.</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc5802">RFC 5802</a>: Salted Challenge Response Authentication Mechanism (SCRAM).</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc7677">RFC 7677</a>: SCRAM-SHA-256.</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc5929">RFC 5929</a>: channel bindings for TLS (<code>tls-server-end-point</code>).</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc7301">RFC 7301</a>: TLS Application-Layer Protocol Negotiation.</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc8446">RFC 8446</a>: TLS 1.3, and <a href="https://www.rfc-editor.org/rfc/rfc5246">RFC 5246</a>: TLS 1.2.</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc8259">RFC 8259</a>: JSON.</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc6335">RFC 6335</a> and <a href="https://www.rfc-editor.org/rfc/rfc7605">RFC 7605</a>: the assignment of port numbers.</li>
+</ul>
+</div>
+</div>
+<nav class="documentation-pager" aria-label="Previous and next page"><a class="documentation-pager-link" href="/" rel="prev"><span>Previous</span><strong>All specifications</strong></a><a class="documentation-pager-link is-next" href="/password" rel="next"><span>Next</span><strong>PASSWORD type</strong></a></nav>
+</article>
+<aside class="documentation-outline" aria-label="On this page"><p class="documentation-navigation-title">On this page</p>
+<ul class="documentation-outline-list"><li><a href="/protocol#permission">License and permission to implement</a></li><li><a href="/protocol#introduction">1. Introduction</a></li><li><a href="/protocol#conventions">2. Conventions</a></li><li><a href="/protocol#connection">3. Connection</a></li><li><a href="/protocol#frame">4. Frame</a></li><li><a href="/protocol#turn-token">5. Turn token</a></li><li><a href="/protocol#messages">6. Messages</a></li><li><a href="/protocol#sign-in">7. Signing in</a></li><li><a href="/protocol#execute">8. Running a script</a></li><li><a href="/protocol#parameters">9. Parameters</a></li><li><a href="/protocol#flow-control">10. Rows and flow control</a></li><li><a href="/protocol#large-objects">11. Large objects</a></li><li><a href="/protocol#cancellation">12. Cancellation</a></li><li><a href="/protocol#notifications">13. Notifications</a></li><li><a href="/protocol#health-check">14. Health check</a></li><li><a href="/protocol#subscriptions">15. Subscriptions between servers</a></li><li><a href="/protocol#errors">16. Errors</a></li><li><a href="/protocol#versions">17. Versions and extensions</a></li><li><a href="/protocol#security">18. Security considerations</a></li><li><a href="/protocol#iana">19. IANA considerations</a></li><li><a href="/protocol#references">20. References</a></li></ul></aside>
+</div></main>
+<footer class="site-footer"><div class="site-container"><div class="columns is-tablet">
+<div class="column is-one-quarter"><div class="site-brand site-footer-brand"><img src="/img/AmbesaSQL-logo.svg" width="152" height="28" alt="AmbesaSQL"></div><p>SQL database for .NET: standard SQL, nested JSON results and nothing to configure.</p>
+<form class="site-search" action="https://ambesasql.com/docs/search" method="get" role="search"><input class="input" type="search" name="q" required maxlength="100" aria-label="Search all of AmbesaSQL®" placeholder="Search AmbesaSQL®…"><button class="button is-primary" type="submit">Search</button></form></div>
+<div class="column"><h2 class="site-footer-title">Product</h2>
+<ul><li><a href="/to/ambesasql/features">Features</a></li><li><a href="/to/ambesasql/use-cases">Use cases</a></li><li><a href="/to/ambesasql/all-features">All features</a></li><li><a href="/to/ambesasql/performance">Performance</a></li><li><a href="/to/ambesasql/under-the-hood">Under the hood</a></li><li><a href="/to/demo">Demo in the browser</a></li><li><a href="/to/docs/server">AmbesaSQL® Server</a></li><li><a href="/to/docs/client">AmbesaSQL® Client</a></li><li><a href="/to/docs/console">ambesasql console</a></li><li><a href="/to/docs/mcp">MCP server</a></li><li><a href="/to/docs/portunus">AmbesaSQL® Portunus</a></li><li><a href="/to/ambesasql/pricing">Editions and pricing</a></li></ul></div>
+<div class="column"><h2 class="site-footer-title">Documentation</h2>
+<ul><li><a href="/to/ambesasql/how-to-use">How to use</a></li><li><a href="/to/docs/recommendations">Recommendations</a></li><li><a href="/to/docs/developers">Developers</a></li><li><a href="/to/docs/drivers">Drivers</a></li><li><a href="/to/docs/examples">Examples</a></li><li><a href="/to/docs/sql">SQL reference</a></li><li><a href="/to/docs/own-syntax">Own syntax</a></li><li><a href="/to/docs/ai-dialect-guide">Dialect guide for AI</a></li><li><a href="/to/docs/migration">Migration guides</a></li><li><a href="/to/converter">SQL converter</a></li><li><a href="/">Specifications</a></li><li><a href="/to/docs/troubleshooting">Troubleshooting</a></li></ul></div>
+<div class="column"><h2 class="site-footer-title">Company</h2>
+<ul><li><a href="/to/ambesasql/about">About us</a></li><li><a href="/to/ambesasql/partners">Partners</a></li><li><a href="/to/ambesasql/support">Support</a></li><li><a href="/to/ambesasql/contact">Contact</a></li></ul></div>
+<div class="column"><h2 class="site-footer-title">Legal</h2>
+<ul><li><a href="/to/legal">Legal notice</a></li><li><a href="/to/ambesasql/eula">EULA</a></li><li><a href="/to/ambesasql/privacy">Privacy policy</a></li><li><a href="/to/ambesasql/cookies">Cookie policy</a></li></ul></div>
+</div>
+<div class="site-footer-rights"><p>© Sergi Ortiz Gómez. All rights reserved.</p><p>AmbesaSQL® is a registered trademark of Sergi Ortiz Gómez.</p></div>
+</div></footer>
+</body>
+</html>

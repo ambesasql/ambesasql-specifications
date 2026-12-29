@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/AmbesaSql.Specifications.LocalSite/AmbesaSql.Specifications.LocalSite.csproj" />
+  <Project Path="tests/AmbesaSql.Specifications.Tests/AmbesaSql.Specifications.Tests.csproj" />
+</Solution>

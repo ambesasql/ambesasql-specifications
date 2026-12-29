@@ -1,0 +1,22 @@
+# The pages in Markdown, written when the site is published.
+/site/ai/
+
+# Secrets
+.env
+*.ambesalic
+*.pfx
+*.snk
+
+# Build output
+[Bb]in/
+[Oo]bj/
+TestResults/
+*.trx
+*.binlog
+
+# Personal settings
+.vs/
+.vscode/
+.idea/
+.claude/settings.local.json
+*.user
