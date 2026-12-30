@@ -47,6 +47,7 @@ public sealed class SpecificationPrinter(RepositoryFolders folders, string siteA
             {
                 "--headless",
                 "--disable-gpu",
+                "--accept-lang=en-US",
                 "--no-pdf-header-footer",
                 $"--user-data-dir={Path.Combine(temporaryFolder, "profile")}",
                 $"--host-resolver-rules=MAP {PUBLIC_HOST} {new Uri(siteAddress).Authority}",
