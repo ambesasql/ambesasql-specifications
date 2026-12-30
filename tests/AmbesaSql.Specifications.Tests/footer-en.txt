@@ -1,0 +1,42 @@
+Support
+Support > https://ambesasql.com/support
+Troubleshooting > https://docs.ambesasql.com/server/troubleshooting
+Contact > https://ambesasql.com/contact
+Partners > https://ambesasql.com/partners
+Products
+AmbesaSQL® Server > https://ambesasql.com/products/server
+AmbesaSQL® embedded > https://ambesasql.com/products/embedded
+AmbesaSQL® Estuario > https://ambesasql.com/products/estuario
+AmbesaSQL® Portunus > https://ambesasql.com/products/portunus
+Utilities
+ambesasql console > https://ambesasql.com/products/console
+MCP server > https://ambesasql.com/products/mcp
+SQL converter > https://converter.ambesasql.com/
+Demo > https://demo.ambesasql.com/
+Sample database > https://sample.ambesasql.com/
+Client and drivers
+AmbesaSQL® Client > https://ambesasql.com/products/client
+ADO.NET > https://docs.ambesasql.com/ado-net
+Dapper > https://docs.ambesasql.com/dapper
+Entity Framework Core > https://docs.ambesasql.com/entity-framework-core
+ODBC > https://docs.ambesasql.com/odbc
+Discover
+Features > https://ambesasql.com/features
+Use cases > https://ambesasql.com/use-cases
+All features > https://ambesasql.com/all-features
+Performance > https://ambesasql.com/performance
+Documentation
+Get started > https://docs.ambesasql.com/how-to-use
+Connect > https://docs.ambesasql.com/drivers
+SQL reference > https://docs.ambesasql.com/sql
+Examples > https://docs.ambesasql.com/examples
+Migration guides > https://docs.ambesasql.com/migration
+Specifications > https://specifications.ambesasql.com/
+Company
+About us > https://ambesasql.com/about
+Editions and pricing > https://ambesasql.com/pricing
+Download > https://ambesasql.com/download
+Legal notice > https://legal.sergiortizgomez.com/
+EULA > https://ambesasql.com/eula
+Privacy > https://ambesasql.com/privacy
+Cookies > https://ambesasql.com/cookies
