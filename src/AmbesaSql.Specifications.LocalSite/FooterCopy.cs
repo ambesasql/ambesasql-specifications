@@ -1,9 +1,9 @@
 namespace AmbesaSql.Specifications.LocalSite;
 
-/// <summary>Every page has the footer of the home page of its language.</summary>
+/// <summary>Every page has the help block and the footer of the home page of its language: all that follows its content.</summary>
 public sealed class FooterCopy(string siteFolder)
 {
-    private const string START = "<footer class=\"site-footer\">";
+    private const string START = "</main>";
     private const string END = "</footer>";
     private const string HOME_PAGE = "index.html";
 

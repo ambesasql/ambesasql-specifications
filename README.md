@@ -16,7 +16,7 @@ What another program needs to work with AmbesaSQL® without reading its code, wr
 | The pages, one per language | `site/*.html` and `site/es/*.html` |
 | The addresses of the other sites, the headers and the 404 page | `site/staticwebapp.config.json`; the pages link to `/to/docs/...`, `/to/ambesasql/...`, `/to/converter` and `/to/legal`. Azure limits this file to 20 KB |
 | The only script: an English page opens in Spanish when the browser is in Spanish, unless the visitor comes from one of our sites, where the language is already chosen. It stores nothing | `site/js/language.js`; each English page says its Spanish one in `data-spanish` |
-| The footer, the same in every AmbesaSQL® site | In the home page of each language; `dotnet run --project src/AmbesaSql.Specifications.LocalSite -- footer` copies it to the others. Its groups and links are in `footer-en.txt` and `footer-es.txt`, next to the tests |
+| The help block at the end of every page, and the footer, the same in every AmbesaSQL® site | In the home page of each language; `dotnet run --project src/AmbesaSql.Specifications.LocalSite -- footer` copies both to the others. The groups and links of the footer are in `footer-en.txt` and `footer-es.txt`, next to the tests |
 | Every page in Markdown, one file per language, at `/ai/pages-en.md` and `/ai/pages-es.md`. The search of ambesasql.com and the MCP server read them | Not in the repository: the publication writes them from the pages of `sitemap.xml`, with the argument `markdown <folder of the site>` of the program below |
 | The program that shows the site on your machine and prints the PDFs | `src/AmbesaSql.Specifications.LocalSite` |
 | The tests: links, pairs of languages, PDFs and headers | `tests/AmbesaSql.Specifications.Tests` |
