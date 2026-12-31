@@ -1,6 +1,7 @@
 Support
 Support > https://ambesasql.com/support
 Troubleshooting > https://docs.ambesasql.com/server/troubleshooting
+Security guide > https://docs.ambesasql.com/security
 Contact > https://ambesasql.com/contact
 Partners > https://ambesasql.com/partners
 Products

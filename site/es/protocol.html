@@ -79,7 +79,7 @@
 
 <h2 id="connection">3. La conexión</h2>
 <ol>
-<li>El cliente abre una conexión TCP con el servidor y empieza TLS en el acto, ofreciendo el identificador ALPN <code>ambesasql</code> (<a href="https://www.rfc-editor.org/rfc/rfc7301">RFC 7301</a>). Un servidor <strong>DEBE</strong> cortar el saludo de TLS cuando el cliente no lo ofrece.</li>
+<li>El cliente abre una conexión TCP con el servidor y empieza TLS en el acto, ofreciendo el identificador ALPN <code>ambesasql</code> (<a href="https://www.rfc-editor.org/rfc/rfc7301">RFC 7301</a>). Cuando el cliente ofrece otro identificador, o ninguno, el servidor <strong>DEBE</strong> cortar el saludo de TLS, o cerrar la conexión después de él sin enviar nada.</li>
 <li>El cliente envía <code>HELLO</code>; el servidor responde <code>AUTH_CHALLENGE</code>; el cliente envía <code>AUTH_PROOF</code>; el servidor responde <code>WELCOME</code> (<a href="/es/protocol#sign-in">sección 7</a>). Desde ese momento, la conexión es una sesión.</li>
 <li>El cliente envía peticiones de una en una y lee sus respuestas.</li>
 <li>El cliente envía <code>GOODBYE</code> o cierra la conexión. En los dos casos, el servidor termina la sesión, lo que deshace su transacción abierta.</li>
@@ -87,7 +87,7 @@
 <ul>
 <li><strong>El puerto</strong>: el puerto por defecto es el <code>7151</code>, asignado por la IANA al nombre de servicio <code>ambesasql</code>. Un servidor puede escuchar en cualquier puerto.</li>
 <li><strong>El certificado</strong>: el servidor presenta un certificado X.509, que puede ser autofirmado. Un cliente <strong>DEBERÍA</strong> comprobarlo, o comparar su huella con una de confianza. Aunque no lo haga, el <em>channel binding</em> (<a href="/es/protocol#sign-in">sección 7</a>) impide entrar a un intermediario que presente otro certificado.</li>
-<li><strong>El tiempo para entrar</strong>: todo el intercambio, desde la conexión TCP hasta <code>WELCOME</code>, tiene que terminar en el tiempo que fija el servidor, 10 segundos por defecto; si no, el servidor cierra.</li>
+<li><strong>El tiempo para entrar</strong>: todo el intercambio, desde la conexión TCP hasta <code>WELCOME</code>, tiene que terminar en el tiempo que fija el servidor, 10 segundos por defecto; si no, el servidor cierra. La espera de un turno tras intentos fallidos (<a href="/es/protocol#scram">sección 7.2</a>) no cuenta.</li>
 <li><strong>Las conexiones inactivas</strong>: el servidor activa el <em>keepalive</em> de TCP. Una conexión sin ninguna trama del cliente durante el tiempo de inactividad que fija el servidor (3 horas por defecto, contadas mientras no hay ninguna petición en curso y mientras el servidor espera un <code>MORE</code>) recibe <code>FAILURE</code> <code>57P05</code> y se cierra. Un cliente puede enviar <code>PING</code> en cualquier momento para mantenerla.</li>
 </ul>
 
@@ -129,7 +129,7 @@
 <table class="documentation-table">
 <thead><tr><th>Tipo</th><th>Mensaje</th><th>Id</th><th>Cuerpo</th></tr></thead>
 <tbody>
-<tr><td><code>0x01</code></td><td><code>HELLO</code></td><td>0</td><td><code>{"protocols", "client", "database", "user", "scram"}</code>, y opcionalmente <code>"adminEntry"</code>, <code>"readOnly"</code> o <code>"subscription"</code> (<a href="/es/protocol#sign-in">sección 7</a>)</td></tr>
+<tr><td><code>0x01</code></td><td><code>HELLO</code></td><td>0</td><td><code>{"protocols", "client", "database", "user", "scram"}</code>, y opcionalmente <code>"adminEntry"</code>, <code>"readOnly"</code>, <code>"pass"</code> o <code>"subscription"</code> (<a href="/es/protocol#sign-in">sección 7</a>)</td></tr>
 <tr><td><code>0x02</code></td><td><code>EXECUTE</code></td><td>Nuevo</td><td><code>{"sql", "parameters"}</code>: un script SQL y sus parámetros con tipo, o <code>null</code>, y opcionalmente <code>"expects"</code> y <code>"caller"</code> (<a href="/es/protocol#execute">sección 8</a>)</td></tr>
 <tr><td><code>0x03</code></td><td><code>MORE</code></td><td>El de la petición</td><td>Vacío: se puede enviar un bloque de filas más (<a href="/es/protocol#flow-control">sección 10</a>)</td></tr>
 <tr><td><code>0x04</code></td><td><code>CANCEL</code></td><td>El de la petición</td><td>Vacío: cancela esa petición (<a href="/es/protocol#cancellation">sección 12</a>)</td></tr>
@@ -151,7 +151,7 @@
 <table class="documentation-table">
 <thead><tr><th>Tipo</th><th>Mensaje</th><th>Id</th><th>Cuerpo</th></tr></thead>
 <tbody>
-<tr><td><code>0x81</code></td><td><code>WELCOME</code></td><td>0</td><td><code>{"protocol", "server", "edition", "scram"}</code>: la versión elegida, la versión del servidor, la edición de su licencia y el último mensaje del servidor de SCRAM, y opcionalmente <code>"readOnly"</code>, que confirma la sesión de solo lectura (<a href="/es/protocol#read-only">sección 7.3</a>)</td></tr>
+<tr><td><code>0x81</code></td><td><code>WELCOME</code></td><td>0</td><td><code>{"protocol", "server", "edition", "scram"}</code>: la versión elegida, la versión del servidor, la edición de su licencia y el último mensaje del servidor de SCRAM, y opcionalmente <code>"readOnly"</code>, que confirma la sesión de solo lectura (<a href="/es/protocol#read-only">sección 7.3</a>), <code>"admin"</code>, <code>true</code> si la sesión es del administrador, y <code>"pass"</code> (<a href="/es/protocol#pass">sección 7.4</a>)</td></tr>
 <tr><td><code>0x82</code></td><td><code>STATEMENT</code></td><td>El de la petición</td><td><code>{"position", "statement", "kind", "outputNames", "columns", "resultSet"}</code>: una sentencia del script, con la política de las claves de sus filas y sus columnas</td></tr>
 <tr><td><code>0x83</code></td><td><code>ROWS</code></td><td>El de la petición</td><td>Un array JSON de hasta 100 filas</td></tr>
 <tr><td><code>0x84</code></td><td><code>STATEMENT_END</code></td><td>El de la petición</td><td>El resultado de la sentencia</td></tr>
@@ -177,12 +177,14 @@ S: WELCOME        {"protocol": 1, "server": "1.0.0", "edition": "Marea", "scram"
 <ul>
 <li><code>protocols</code>: las versiones del protocolo que habla el cliente. <code>WELCOME.protocol</code> es la mayor que hablan los dos; sin ninguna en común, el servidor responde <code>FAILURE</code> <code>0A000</code> y cierra.</li>
 <li><code>client</code>: el nombre y la versión del cliente, informativo.</li>
-<li><code>database</code>: la base en la que empieza la sesión. Solo el administrador del servidor, <code>dominus</code>, puede enviar <code>null</code>; cualquier otro usuario sin base es <code>28000</code>.</li>
+<li><code>database</code>: la base en la que empieza la sesión. Solo el administrador del servidor entra con <code>null</code>; cualquier otro usuario sin base recibe el reto como todos y acaba en <code>28P01</code>. El administrador es <code>dominus</code> si no se le ha dado otro nombre: un cliente <strong>NO DEBE</strong> reconocerlo por el nombre, sino por <code>WELCOME.admin</code>.</li>
 <li><code>user</code>: el usuario que entra. Un <code>HELLO</code> lleva <code>user</code> o <code>subscription</code> (<a href="/es/protocol#subscriptions">sección 15</a>), nunca los dos ni ninguno; si no, es <code>08P01</code>.</li>
-<li><code>adminEntry</code>, opcional, <code>false</code> si falta: <code>true</code> pide la entrada de emergencia del administrador por el mismo puerto. Se admite aunque estén ocupadas todas las conexiones, solo para <code>dominus</code>, sin base (<code>42501</code> con una), solo desde la máquina del servidor (<code>28000</code> desde otra) y solo para sentencias de administración (ver las sesiones, terminar una sesión, cancelar una sentencia, cerrar una base). Una segunda entrada de administración ocupa el sitio de la primera, que recibe <code>57P01</code>.</li>
+<li><code>adminEntry</code>, opcional, <code>false</code> si falta: <code>true</code> pide la entrada de emergencia del administrador por el mismo puerto. Se admite aunque estén ocupadas todas las conexiones, solo para el administrador, sin base (<code>42501</code> con una), solo desde la máquina del servidor (<code>28000</code> desde otra) y solo para sentencias de administración (ver las sesiones, terminar una sesión, cancelar una sentencia, cerrar una base). Una segunda entrada de administración ocupa el sitio de la primera, que recibe <code>57P01</code>.</li>
 <li><code>readOnly</code>, opcional, <code>false</code> si falta: <code>true</code> pide una sesión de solo lectura (<a href="/es/protocol#read-only">sección 7.3</a>). Un valor que no es booleano es <code>08P01</code>, y también <code>readOnly</code> a <code>true</code> con <code>adminEntry</code> o con <code>subscription</code>.</li>
+<li><code>pass</code>, opcional: el pase de un <code>WELCOME</code> anterior (<a href="/es/protocol#pass">sección 7.4</a>).</li>
 <li><code>scram</code>: el primer mensaje del cliente de SCRAM.</li>
 </ul>
+<p>El cliente no envía nada entre su <code>HELLO</code> y el <code>AUTH_CHALLENGE</code>; si no, es <code>08P01</code>.</p>
 <h3 id="scram">7.2. SCRAM-SHA-256</h3>
 <ul>
 <li>SCRAM-SHA-256 como en la <a href="https://www.rfc-editor.org/rfc/rfc5802">RFC 5802</a> y la <a href="https://www.rfc-editor.org/rfc/rfc7677">RFC 7677</a>. Los mensajes de SCRAM viajan exactamente como los escriben esas RFC, en el campo <code>scram</code> de cada cuerpo, para que valgan las bibliotecas y los vectores de prueba de SCRAM. Solo se usan los atributos <code>r</code>, <code>s</code>, <code>i</code>, <code>c</code>, <code>p</code> y <code>v</code>, sin extensiones.</li>
@@ -194,13 +196,21 @@ S: WELCOME        {"protocol": 1, "server": "1.0.0", "edition": "Marea", "scram"
 <li><strong>La firma del servidor</strong>: el cliente <strong>DEBE</strong> comprobar <code>v=</code> en <code>WELCOME</code>, y cerrar con <code>28000</code> si no cuadra: ese servidor no tiene las claves de ese usuario.</li>
 <li><strong>El servidor guarda</strong> solo StoredKey, ServerKey, la sal y las iteraciones. Con lo que guarda no se puede entrar.</li>
 <li><strong>Usuarios y bases desconocidos</strong>: un usuario o una base que no existen reciben un reto con una sal falsa, siempre la misma para ese usuario y esa base, y su prueba falla con el mismo <code>28P01</code> que una contraseña mal. La entrada no dice qué usuarios ni qué bases existen.</li>
-<li><strong>Los intentos fallidos</strong> (informativo): AmbesaSQL® Server los cuenta por dirección (una de IPv6, por su /64) y por usuario. Tras 3 fallos seguidos, cada intento espera su turno antes de que se compruebe su prueba: 1 segundo, que se dobla hasta 60. Un acierto, o 15 minutos sin fallos, los olvida. Los intentos desde la máquina del servidor no esperan por el usuario, para que nadie pueda dejar fuera al administrador en la propia máquina.</li>
+<li><strong>Los intentos fallidos</strong> (informativo): AmbesaSQL® Server cuenta los de los últimos 15 minutos, por usuario y por dirección (una de IPv6, por su /64). Con 3 de un usuario, o 30 de una dirección con cualquier usuario, cada intento sin un pase válido (<a href="/es/protocol#pass">sección 7.4</a>) espera su turno antes de que se compruebe su prueba: 1 segundo, que se dobla hasta 60. Un acierto no los olvida. Solo unos pocos intentos esperan a la vez, 4 por dirección y 64 en total por defecto: uno más recibe <code>53300</code> en vez del reto. Los intentos desde la máquina del servidor no esperan por el usuario, para que nadie pueda dejar fuera al administrador en la propia máquina.</li>
 </ul>
 <h3 id="read-only">7.3. La sesión de solo lectura</h3>
 <ul>
-<li><strong>Con <code>"readOnly": true</code> en <code>HELLO</code></strong>, el servidor abre la sesión ya en solo lectura, para cualquier usuario, también <code>dominus</code>. Toda sentencia que escriba fuera de la sesión (datos, esquema, bases, copias, ajustes del sistema, secuencias, avisos, usuarios, roles y permisos) es <code>25006</code>, y nada que llegue por la conexión desbloquea la sesión, tampoco <code>SET SESSION CHARACTERISTICS AS TRANSACTION READ WRITE</code>. La vista <code>INFORMATION_SCHEMA.SESSIONS</code> dice <code>READ_ONLY = 'YES'</code>.</li>
+<li><strong>Con <code>"readOnly": true</code> en <code>HELLO</code></strong>, el servidor abre la sesión ya en solo lectura, para cualquier usuario, también el administrador. Toda sentencia que escriba fuera de la sesión (datos, esquema, bases, copias, ajustes del sistema, secuencias, avisos, usuarios, roles y permisos) es <code>25006</code>, y nada que llegue por la conexión desbloquea la sesión, tampoco <code>SET SESSION CHARACTERISTICS AS TRANSACTION READ WRITE</code>. La vista <code>INFORMATION_SCHEMA.SESSIONS</code> dice <code>READ_ONLY = 'YES'</code>.</li>
 <li><strong><code>WELCOME</code> lo confirma</strong> con <code>"readOnly": true</code>; sin el campo, o con <code>false</code>, la sesión escribe. Un cliente que pidió solo lectura <strong>DEBE</strong> cerrar con <code>08P01</code> si <code>WELCOME</code> no la confirma: un servidor que no entendiera el campo le daría una sesión que escribe.</li>
 <li><strong>Un <code>RESET</code></strong> (<a href="/es/protocol#session-state">sección 8.1</a>) abre la sesión nueva también en solo lectura.</li>
+</ul>
+<h3 id="pass">7.4. El pase de quien ya entró</h3>
+<ul>
+<li><strong>Para qué sirve</strong>: quien ya entró no espera por los intentos fallidos de otros. <code>WELCOME</code> puede llevar <code>pass</code>, y el cliente lo envía como <code>pass</code> en su siguiente <code>HELLO</code> del mismo usuario en la misma base.</li>
+<li><strong>No es una credencial</strong>: la prueba de la contraseña se comprueba igual, y una mala quita el pase en el acto. Un cliente <strong>DEBE</strong> guardarlo solo en memoria.</li>
+<li><strong>El texto</strong>: el cliente no lee lo que lleva (AmbesaSQL® Server da 32 bytes aleatorios en base64). Si <code>WELCOME</code> no trae ninguno, sigue valiendo el que envió el cliente, o el servidor no los da.</li>
+<li><strong>Sin error</strong>: un pase desconocido, caducado, de otro usuario o dado con otra contraseña es como no enviarlo. Un cliente que no lo guarda entra como siempre, y espera si hubo fallos.</li>
+<li><strong>Cuánto dura</strong> (informativo): mientras una conexión lo use y 24 horas después de cerrarse la última, por defecto.</li>
 </ul>
 
 <h2 id="execute">8. Ejecutar un script</h2>
@@ -381,7 +391,7 @@ S: SERVER_STATUS  {"accepting": true, "sqlState": null}
 S: (closes)</code></pre>
 <ul>
 <li><code>STATUS</code> se envía en lugar de <code>HELLO</code>, como primer mensaje después de TLS, con el id 0 y el testigo 0. El servidor responde y cierra, sin que entre nadie y sin abrir ninguna sesión ni ninguna base.</li>
-<li><code>accepting</code> es <code>true</code> si el servidor aceptaría un <code>HELLO</code>, también con todas sus conexiones ocupadas, con <code>sqlState</code> <code>53300</code>, porque está vivo. Es <code>false</code> mientras para (<code>57P03</code>), sin su administrador creado (<code>28000</code>) o mientras espera su licencia (<code>08004</code>): lo que diría el <code>FAILURE</code> de un <code>HELLO</code> antes del reto.</li>
+<li><code>accepting</code> es <code>true</code> si el servidor aceptaría un <code>HELLO</code>, también con todas sus conexiones ocupadas, con <code>sqlState</code> <code>53300</code>, porque está vivo. Es <code>false</code> mientras para (<code>57P03</code>), sin su administrador creado (<code>28000</code>) o mientras espera su licencia (<code>08004</code>): cuando no entraría nadie, o solo el administrador. <code>sqlState</code> solo va a la máquina del servidor: cualquier otra recibe <code>null</code> en él, y solo sabe si el servidor acepta conexiones.</li>
 <li>Un servidor que no conoce <code>STATUS</code> responde <code>FAILURE</code> <code>08P01</code>, que un cliente toma como un rechazo.</li>
 </ul>
 
@@ -414,13 +424,13 @@ C: EVENT_ACK      {"seq": 42, "accepted": true}                                 
 <table class="documentation-table">
 <thead><tr><th>Caso</th><th>SQLSTATE</th><th>Cierra</th></tr></thead>
 <tbody>
-<tr><td>Una trama o un cuerpo mal formados, un tipo desconocido, un testigo que no coincide, una petición con otra en curso, un id que no crece, un parámetro mal escrito, un <code>HELLO</code> con <code>user</code> y <code>subscription</code> o sin ninguno, un <code>readOnly</code> que no es booleano o con <code>adminEntry</code> o <code>subscription</code>, un <code>WELCOME</code> que no confirma la solo lectura pedida (lo cierra el cliente), un <code>CLOSE</code> de una petición en curso que no es un <code>EXECUTE</code> con <code>"expects": "rows"</code>, un <code>RESET</code> en la entrada de administración</td><td><code>08P01</code></td><td>Sí</td></tr>
+<tr><td>Una trama o un cuerpo mal formados, un tipo desconocido, un testigo que no coincide, una petición con otra en curso, un id que no crece, un parámetro mal escrito, un <code>HELLO</code> con <code>user</code> y <code>subscription</code> o sin ninguno, un <code>readOnly</code> que no es booleano o con <code>adminEntry</code> o <code>subscription</code>, un <code>WELCOME</code> que no confirma la solo lectura pedida (lo cierra el cliente), un <code>CLOSE</code> de una petición en curso que no es un <code>EXECUTE</code> con <code>"expects": "rows"</code>, cualquier cosa entre el <code>HELLO</code> y el reto, un <code>RESET</code> en la entrada de administración</td><td><code>08P01</code></td><td>Sí</td></tr>
 <tr><td>Ninguna versión del protocolo en común; en una suscripción, un origen que no es AmbesaSQL® Pleamar</td><td><code>0A000</code></td><td>Sí</td></tr>
-<tr><td>El servidor aún no tiene administrador; un usuario de una base sin <code>database</code>; la entrada de administración desde otra máquina; una firma del servidor o unas iteraciones que el cliente rechaza; un <code>RESET</code> de un usuario que ya no puede entrar</td><td><code>28000</code></td><td>Sí</td></tr>
-<tr><td>La prueba de SCRAM no cuadra: una contraseña mal, un usuario o una base que no existen</td><td><code>28P01</code></td><td>Sí</td></tr>
+<tr><td>El servidor aún no tiene administrador; la entrada de administración desde otra máquina; una firma del servidor o unas iteraciones que el cliente rechaza; un <code>RESET</code> de un usuario que ya no puede entrar</td><td><code>28000</code></td><td>Sí</td></tr>
+<tr><td>La prueba de SCRAM no cuadra: una contraseña mal, un usuario o una base que no existen, un usuario de una base sin <code>database</code></td><td><code>28P01</code></td><td>Sí</td></tr>
 <tr><td>La base del administrador no existe, después de su prueba</td><td><code>3D000</code></td><td>Sí</td></tr>
-<tr><td>El servidor espera su licencia: cualquier usuario que no sea <code>dominus</code>, antes del reto</td><td><code>08004</code></td><td>Sí</td></tr>
-<tr><td>Demasiadas conexiones, del servidor o del usuario</td><td><code>53300</code></td><td>Sí</td></tr>
+<tr><td>El servidor espera su licencia: cualquiera que no sea el administrador con su contraseña, después del reto</td><td><code>08004</code></td><td>Sí</td></tr>
+<tr><td>Demasiadas conexiones, del servidor o del usuario; demasiados intentos esperando su turno</td><td><code>53300</code></td><td>Sí</td></tr>
 <tr><td>La entrada de administración con una base</td><td><code>42501</code></td><td>Sí</td></tr>
 <tr><td>El servidor está parando: conexiones nuevas</td><td><code>57P03</code></td><td>Sí</td></tr>
 <tr><td>El administrador o la parada del servidor terminaron la sesión, u otra entrada de administración ocupó su sitio</td><td><code>57P01</code></td><td>Sí</td></tr>
@@ -429,7 +439,8 @@ C: EVENT_ACK      {"seq": 42, "accepted": true}                                 
 </tbody>
 </table>
 </div>
-<p>Pasado su límite de conexiones, un servidor deja que esperen como mucho 16 conexiones de más para recibir <code>53300</code>, y cierra las demás sin TLS.</p>
+<p><strong>El texto de un <code>FAILURE</code></strong>: hasta que el cliente prueba su contraseña, es corto y siempre el mismo para cada SQLSTATE, y el motivo queda en el registro del servidor; el <code>28P01</code> nombra al usuario que dio el cliente. Un cliente decide por <code>sqlState</code>, nunca por el texto.</p>
+<p>Con todos los sitios ocupados, AmbesaSQL® Server cierra la conexión más antigua de una dirección que no ha entrado, para dar su sitio a una de otra dirección. Pasado su límite de conexiones, un servidor deja que esperen como mucho 16 conexiones de más para recibir <code>53300</code>, y cierra las demás sin TLS.</p>
 
 <h2 id="versions">17. Las versiones y las ampliaciones</h2>
 <ul>
@@ -443,7 +454,7 @@ C: EVENT_ACK      {"seq": 42, "accepted": true}                                 
 <ul>
 <li>Todo el tráfico va dentro de TLS 1.2 o 1.3; no hay ningún modo en claro al que rebajarlo, y el identificador ALPN detiene a otros protocolos en el saludo de TLS.</li>
 <li>La contraseña no viaja nunca, tampoco dentro de TLS, y con lo que guarda el servidor no se puede entrar. El <em>channel binding</em> ata la prueba al certificado que vio el cliente, así que un intermediario no puede reenviarla.</li>
-<li>La entrada no dice si un usuario o una base existen, y los intentos fallidos se frenan.</li>
+<li>La entrada no dice si un usuario o una base existen, y los intentos fallidos se frenan. Quien ya entró antes no espera por los fallos de otros (<a href="/es/protocol#pass">sección 7.4</a>).</li>
 <li>Quien recibe lee la cabecera de una trama antes que su cuerpo y comprueba con ella todos los límites, así que el otro extremo no puede obligarle a reservar más de 1 MiB para una trama, ni más de los límites de los mensajes para uno. El tiempo para entrar, los límites de conexiones y el de las conexiones que esperan protegen al servidor de las conexiones lentas y numerosas.</li>
 <li>Un servidor <strong>DEBERÍA</strong> escuchar solo en <code>localhost</code> si no se configura otra cosa. AmbesaSQL® Server lo hace por defecto.</li>
 </ul>
@@ -477,7 +488,7 @@ C: EVENT_ACK      {"seq": 42, "accepted": true}                                 
 <div class="site-footer-column"><div><div class="site-brand site-footer-brand"><img src="/img/AmbesaSQL-logo.svg" width="152" height="28" alt="AmbesaSQL"></div><p>Base de datos SQL para .NET: SQL estándar, resultados en JSON anidado y nada que configurar.</p>
 <form class="site-search" action="https://ambesasql.com/es/docs/buscar" method="get" role="search"><input class="input" type="search" name="q" required maxlength="100" aria-label="Buscar en todo AmbesaSQL®" placeholder="Buscar en AmbesaSQL®…"><button class="button is-primary" type="submit">Buscar</button></form></div>
 <div class="site-footer-group"><h2 class="site-footer-title">Soporte</h2>
-<ul><li><a href="/es/to/ambesasql/support">Soporte</a></li><li><a href="/es/to/docs/troubleshooting">Solución de problemas</a></li><li><a href="/es/to/ambesasql/contact">Contacto</a></li><li><a href="/es/to/ambesasql/partners">Partners</a></li></ul></div></div>
+<ul><li><a href="/es/to/ambesasql/support">Soporte</a></li><li><a href="/es/to/docs/troubleshooting">Solución de problemas</a></li><li><a href="/es/to/docs/security">Guía de seguridad</a></li><li><a href="/es/to/ambesasql/contact">Contacto</a></li><li><a href="/es/to/ambesasql/partners">Partners</a></li></ul></div></div>
 <div class="site-footer-column"><div class="site-footer-group"><h2 class="site-footer-title">Productos</h2>
 <ul><li><a href="/es/to/ambesasql/products/server">AmbesaSQL® Server</a></li><li><a href="/es/to/ambesasql/products/embedded">AmbesaSQL® embebido</a></li><li><a href="/es/to/ambesasql/products/estuario">AmbesaSQL® Estuario</a></li><li><a href="/es/to/ambesasql/products/portunus">AmbesaSQL® Portunus</a></li></ul></div>
 <div class="site-footer-group"><h2 class="site-footer-title">Utilidades</h2>

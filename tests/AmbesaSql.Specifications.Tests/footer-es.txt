@@ -1,6 +1,7 @@
 Soporte
 Soporte > https://ambesasql.com/es/soporte
 Solución de problemas > https://docs.ambesasql.com/es/servidor/solucion-de-problemas
+Guía de seguridad > https://docs.ambesasql.com/es/seguridad
 Contacto > https://ambesasql.com/es/contacto
 Partners > https://ambesasql.com/es/partners
 Productos
